@@ -1,0 +1,115 @@
+//the people in a person's life and how they know them: atlas-jobs' social_import job reads an export of their contacts
+//for these, and the api shows them to the person to change and confirm. See documentation/architecture/social.md
+use serde::{Deserialize, Serialize};
+
+//the three ways people know each other, each its own relationship, and the kinds of each. A kind is what the person at
+//the end is to the one at the start: (a)-[:FAMILY_OF {kind: 'parent'}]->(b) is b being a's parent
+pub const TYPES: [(&str, &str, &[&str]); 3] = [
+    ("friend", "FRIEND_OF", &["acquaintance", "friend", "close_friend", "best_friend"]),
+    ("family", "FAMILY_OF", &["parent", "child", "sibling", "partner", "grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "in_law", "other"]),
+    ("work", "WORKS_WITH", &["colleague", "manager", "report", "mentor", "mentee", "client", "contact"]),
+];
+
+//the relationship a type is kept as, when the kind is one of its kinds
+pub fn relationship(kind_of: &str, kind: &str) -> Option<&'static str> {
+    TYPES.iter().find(|(t, _, kinds)| *t == kind_of && kinds.contains(&kind)).map(|(_, rel, _)| *rel)
+}
+
+//how they might know someone, from what the export says about them
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Suggestion {
+    #[serde(rename = "type")]
+    pub kind_of: String, //friend, family or work
+    pub kind: String,
+    pub why: String, //in a few words
+}
+
+//someone in the export, as one card. Emails are lowercased and phones in +E.164 where they can be
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Candidate {
+    pub name: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+    pub linkedin: Option<String>, //their profile's url
+    pub organization: Option<String>,
+    pub title: Option<String>,
+    pub hints: Vec<String>, //what the export says about how they're related, such as "mother" or "Mom"
+    pub connected_on: Option<String>, //when they connected on LinkedIn, yyyy-mm-dd
+    pub suggestion: Option<Suggestion>,
+    pub existing: Option<String>, //the id of the person already in their people this is, by an email, phone or profile
+}
+
+//a job the person who exported it had, from LinkedIn's Positions.csv
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Position {
+    pub organization: String,
+    pub title: Option<String>,
+    pub from: Option<String>, //yyyy-mm, or yyyy
+    pub to: Option<String>, //missing while it's their job now
+}
+
+//everything an export has, as it's kept on the Person until they confirm it
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Imported {
+    pub source: String, //linkedin, vcard or google
+    pub contacts: Vec<Candidate>,
+    pub positions: Vec<Position>,
+}
+
+pub fn email_key(email: &str) -> Option<String> {
+    let email = email.trim().to_lowercase();
+    (email.contains('@') && !email.contains(char::is_whitespace)).then(|| format!("email:{email}"))
+}
+
+//a phone in +E.164. One without a country code is taken to be North American when it has the digits for it, and
+//otherwise can't be matched on
+pub fn normalize_phone(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
+    let international = if raw.starts_with('+') {
+        digits
+    } else if let Some(d) = digits.strip_prefix("00") {
+        d.to_string()
+    } else if digits.len() == 10 {
+        format!("1{digits}")
+    } else if digits.len() == 11 && digits.starts_with('1') {
+        digits
+    } else {
+        return None;
+    };
+    ((8..=15).contains(&international.len()) && !international.starts_with('0')).then(|| format!("+{international}"))
+}
+
+pub fn phone_key(phone: &str) -> Option<String> {
+    normalize_phone(phone).map(|p| format!("phone:{p}"))
+}
+
+//a LinkedIn profile by the name in its url, linkedin.com/in/<name>
+pub fn linkedin_key(url: &str) -> Option<String> {
+    let lower = url.trim().to_lowercase();
+    let (_, rest) = lower.split_once("linkedin.com/in/")?;
+    let name = rest.split(['/', '?', '#']).next()?;
+    (!name.is_empty()).then(|| format!("linkedin:{name}"))
+}
+
+//every handle someone can be matched on
+pub fn keys(emails: &[String], phones: &[String], linkedin: Option<&str>) -> Vec<String> {
+    let mut keys: Vec<String> = emails.iter().filter_map(|e| email_key(e))
+        .chain(phones.iter().filter_map(|p| phone_key(p)))
+        .chain(linkedin.and_then(linkedin_key))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+//an organization by its name without case, punctuation or a legal ending, so "Acme, Inc." is "Acme Inc" is "acme"
+pub fn organization_key(name: &str) -> Option<String> {
+    const ENDINGS: [&str; 12] = ["inc", "llc", "ltd", "limited", "corp", "corporation", "co", "company", "gmbh", "plc", "sa", "ag"];
+    let lower = name.to_lowercase();
+    let mut words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    while words.len() > 1 && words.last().is_some_and(|w| ENDINGS.contains(w)) {
+        words.pop();
+    }
+    (!words.is_empty()).then(|| words.join(" "))
+}

@@ -95,7 +95,7 @@ subgraph achievements/achievements.md
 
 text <<'EOF'
 # Beyond The Individual
-The following sub-graphs are how people interact together and with their environment. It is less related to their individuality and more how they fit into society and their environment. These are planned, but not yet documented
+The following sub-graphs are how people interact together and with their environment. It is less related to their individuality and more how they fit into society and their environment. The Social graph is documented below, and the rest are planned
 EOF
 
 subgraph social/social.md

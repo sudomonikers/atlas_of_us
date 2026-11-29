@@ -1,0 +1,78 @@
+import type { CSSProperties } from 'react';
+import { brownRed, comic, gunmetal, ivory } from '../shared_components/palette';
+
+//the Your People pages' look, shared by the page, the person panel and the import
+const corners = '14px 8px 12px 6px / 8px 12px 6px 14px';
+
+export const styles: Record<string, CSSProperties> = {
+  panel: {
+    padding: '20px 22px',
+    boxSizing: 'border-box',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 14,
+    background: '#fff',
+    borderRadius: 'var(--wobbly)',
+    '--panel-fill': ivory,
+  } as CSSProperties,
+  heading: { margin: 0, fontFamily: comic, fontWeight: 400, fontSize: 30, letterSpacing: 1, color: gunmetal },
+  subheading: { margin: 0, fontFamily: comic, fontWeight: 400, fontSize: 22, letterSpacing: 1, color: gunmetal },
+  text: { margin: 0, fontSize: 17, lineHeight: 1.45 },
+  small: { margin: 0, fontSize: 15, opacity: 0.8 },
+  note: { margin: 0, fontSize: 17, color: brownRed },
+  row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  column: { display: 'flex', flexDirection: 'column', gap: 8 },
+  list: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 },
+  label: { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 15, flex: '1 1 160px' },
+  input: {
+    padding: '6px 10px',
+    border: `3px solid ${gunmetal}`,
+    borderRadius: corners,
+    background: ivory,
+    fontFamily: 'var(--font-hand)',
+    fontSize: 17,
+    color: gunmetal,
+    minWidth: 0,
+  },
+  primary: {
+    padding: '5px 16px',
+    background: brownRed,
+    color: ivory,
+    border: `3px solid ${gunmetal}`,
+    borderRadius: corners,
+    boxShadow: `3px 4px 0 ${gunmetal}`,
+    fontFamily: comic,
+    fontSize: 19,
+    letterSpacing: 1,
+    cursor: 'pointer',
+  },
+  secondary: {
+    padding: '5px 16px',
+    background: ivory,
+    color: gunmetal,
+    border: `3px solid ${gunmetal}`,
+    borderRadius: corners,
+    fontFamily: comic,
+    fontSize: 19,
+    letterSpacing: 1,
+    cursor: 'pointer',
+  },
+  remove: {
+    padding: '0 8px',
+    background: 'none',
+    border: 'none',
+    color: brownRed,
+    fontSize: 20,
+    lineHeight: 1,
+    cursor: 'pointer',
+  },
+  tag: {
+    padding: '1px 9px',
+    border: `2px solid ${gunmetal}`,
+    borderRadius: corners,
+    background: 'var(--pale-blue)',
+    fontSize: 13,
+    fontWeight: 600,
+  },
+  link: { color: brownRed, fontWeight: 600, cursor: 'pointer', background: 'none', border: 'none', padding: 0, fontSize: 'inherit', fontFamily: 'inherit', textAlign: 'left' },
+};

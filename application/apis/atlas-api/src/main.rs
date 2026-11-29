@@ -10,6 +10,7 @@ mod profile;
 mod credits;
 mod achievements;
 mod resume;
+mod social;
 
 use axum::{
     Json, Router,
@@ -99,6 +100,7 @@ async fn main() {
         .nest("/api/overall", profile::overall::router())
         .nest("/api/credits", credits::router())
         .nest("/api/resume", resume::router())
+        .nest("/api/social", social::router())
         .route("/share/{username}", get(profile::share_page))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http()
