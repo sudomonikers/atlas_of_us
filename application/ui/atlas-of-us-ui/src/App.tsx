@@ -33,6 +33,7 @@ function Page({ path }: { path: string }) {
   if (path === '/topics' || path.startsWith('/topics/')) return <Topics />
   if (path === '/abilities') return <Abilities />
   if (path === '/people') return <Social />
+  if (path.startsWith('/people/')) return <Social username={decodeURIComponent(path.slice(8))} />
   return <Home />
 }
 

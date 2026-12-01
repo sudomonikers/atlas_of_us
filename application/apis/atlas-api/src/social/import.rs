@@ -222,7 +222,7 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
             name: c.name.chars().take(super::MAX_NAME_CHARS).collect(),
             emails: c.emails.iter().filter(|e| social::email_key(e).is_some()).take(super::MAX_HANDLES).cloned().collect(),
             phones: c.phones.iter().take(super::MAX_HANDLES).cloned().collect(),
-            linkedin: c.linkedin.clone().filter(|l| social::linkedin_key(l).is_some()),
+            linkedin: c.linkedin.as_deref().and_then(social::linkedin_url),
             note: None,
         };
         (card, c.existing.clone())

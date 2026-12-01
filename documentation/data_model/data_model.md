@@ -641,28 +641,35 @@ The Social graph is the people in a person's life and how they know them: friend
 with, and where each has worked. People come in from an export of their contacts or one by one (see
 `documentation/architecture/social.md`).
 
-Everyone is a Person, once, however many people know them. Someone who isn't on the Atlas is a Person without a
-`username`, with only `id`, `name` (the name the first person to add them gave) and `createdAt`. They're matched on the
-Handles they're reached at, so two people who both have them in their contacts have the same Person. When they make an
-account with an email or phone one of their Handles is, that Person becomes their account.
+Everyone is a Person, once, however many people know them. Someone who isn't on the Atlas is a stub: a Person without
+a `username`, with `id`, `name` and `createdAt`, and the emails, phones and LinkedIn profile they're reached at on their
+PersonConfig. A stub holds what was imported or added about them, and everyone who has them in their people shares it.
+They're matched on those, and an account on its own `email` and `phone`, so two people who both have them in their
+contacts have the same Person. When they make an account with an email or phone their stub has, the stub becomes their
+account and what they set replaces what was imported.
 
-What a person knows about someone is theirs alone: their name for them, how to reach them and a note are on their own
-HAS_CONTACT, never on the Person. Every link a person draws carries them as `by`, and a person sees only the links they
-drew.
+A person's people, the links they drew and the jobs they recorded are seen by anyone when their profile is public, and
+only by them when it's private.
 
 #### Nodes
 
 | Label | Key properties | What it is |
 |---|---|---|
-| Handle | `key` (unique), `kind` | An email, phone or LinkedIn profile someone is reached at, as `email:<lowercased>`, `phone:<+E.164>` or `linkedin:<the name in its url>`. Each reaches one Person |
 | Organization | `id` (unique), `key` (unique), `name`, `createdAt` | Somewhere people work. `key` is its name without case, punctuation or a legal ending, so Acme, Inc. and ACME are one |
+
+A stub's PersonConfig has:
+
+| Property | Meaning |
+|---|---|
+| `emails` | The emails they're reached at, lowercased |
+| `phones` | The phones they're reached at, in +E.164 where they can be |
+| `linkedin` | Their LinkedIn profile, as `https://www.linkedin.com/in/<name>` |
 
 #### Relationships
 
 | Relationship | From → To | Properties | Meaning |
 |---|---|---|---|
-| REACHED_AT | Person → Handle | | How they can be reached. An account is reached at its email and phone |
-| HAS_CONTACT | Person → Person | `name`, `emails`, `phones`, `linkedin`, `note`, `source`, `addedAt`, `updatedAt` | Someone in their people, as their card has them. `source` is where they came from: `manual`, `linkedin`, `vcard` or `google` |
+| HAS_CONTACT | Person → Person | `note`, `source`, `addedAt`, `updatedAt` | Someone in their people. `note` is theirs about them, and `source` is where they came from: `manual`, `linkedin`, `vcard` or `google` |
 | FRIEND_OF | Person → Person | `id`, `by`, `kind`, `closeness`, `since`, `note`, `source`, `updatedAt` | They're friends. `kind` is `acquaintance`, `friend`, `close_friend` or `best_friend` |
 | FAMILY_OF | Person → Person | the same | The end is family of the start. `kind` is what the end is to the start: `parent`, `child`, `sibling`, `partner`, `grandparent`, `grandchild`, `aunt_uncle`, `niece_nephew`, `cousin`, `in_law` or `other` |
 | WORKS_WITH | Person → Person | the same | They know each other through work. `kind` is what the end is to the start: `colleague`, `manager`, `report`, `mentor`, `mentee`, `client` or `contact` |
@@ -672,34 +679,31 @@ drew.
 month or a day (`2019`, `2019-03`, `2019-03-12`).
 
 #### Rules
-- **One Person each.** A Handle reaches one Person, and adding someone at a Handle that reaches a Person adds that Person.
-- **Cards are private.** Nothing on a HAS_CONTACT is shown to anyone but the person whose card it is. Someone's Atlas
-  profile is shown on their card only when it's public.
+- **One Person each.** An email, phone or profile reaches one Person, and adding someone at one that reaches a Person
+  adds that Person.
+- **A stub is shared until it's claimed.** Anyone with a stub in their people can change its name, emails, phones and
+  profile. An account's are its own.
 - **Links are one per kind.** A person draws at most one FRIEND_OF, one FAMILY_OF and one WORKS_WITH between two people,
   either way round, and drawing another replaces it. Two people can be friends and colleagues at once.
 - **Links stay within their people.** A link's ends are the person who drew it or people in their people, and taking
   someone out of their people takes away every link they drew to them.
-- **Someone nobody knows is forgotten.** A Person without an account that's in nobody's people is deleted, with their
-  Handles. An Organization nobody has worked at is deleted.
 
-`Handle.key`, `Organization.id` and `Organization.key` are unique, and every link's `id` and `by` are indexed
-(migration `029_social.cypher`).
+`Organization.id` and `Organization.key` are unique, and every link's `id` and `by` are indexed (migration
+`029_social.cypher`).
 
 #### Example
 ```cypher
-(andrew)-[:REACHED_AT]->(:Handle {key: "email:andrew@example.com", kind: "email"})
-
 // Andrew's mother isn't on the Atlas. Lulu works with Andrew
-(mom:Person {id: "3f0a...", name: "Mom", createdAt: datetime()})-[:REACHED_AT]->(:Handle {key: "phone:+15551234567", kind: "phone"})
-(andrew)-[:HAS_CONTACT {name: "Mom", phones: ["+15551234567"], source: "vcard"}]->(mom)
+(mom:Person {id: "3f0a...", name: "Mom", createdAt: datetime()})-[:HAS_CONFIG]->(:PersonConfig {phones: ["+15551234567"]})
+(andrew)-[:HAS_CONTACT {source: "vcard"}]->(mom)
 (andrew)-[:FAMILY_OF {id: "8d2c...", by: andrew.id, kind: "parent", since: "1993"}]->(mom)
-(andrew)-[:HAS_CONTACT {name: "Lulu Li", source: "linkedin"}]->(lulu)
+(andrew)-[:HAS_CONTACT {source: "linkedin", note: "met at the 2021 offsite"}]->(lulu)
 (andrew)-[:WORKS_WITH {id: "c71e...", by: andrew.id, kind: "colleague", closeness: 3, since: "2021-03-12"}]->(lulu)
 
 // both work at Northwind, as Andrew says
-(acme:Organization {key: "northwind analytics", name: "Northwind Analytics"})
-(andrew)-[:WORKED_AT {id: "1b9f...", by: andrew.id, title: "Data Engineer", from: "2020-06"}]->(acme)
-(lulu)-[:WORKED_AT {id: "a40d...", by: andrew.id, title: "Engineering Manager"}]->(acme)
+(northwind:Organization {key: "northwind analytics", name: "Northwind Analytics"})
+(andrew)-[:WORKED_AT {id: "1b9f...", by: andrew.id, title: "Data Engineer", from: "2020-06"}]->(northwind)
+(lulu)-[:WORKED_AT {id: "a40d...", by: andrew.id, title: "Engineering Manager"}]->(northwind)
 ```
 
 ### Things Graph

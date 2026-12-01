@@ -84,15 +84,19 @@ pub fn phone_key(phone: &str) -> Option<String> {
     normalize_phone(phone).map(|p| format!("phone:{p}"))
 }
 
-//a LinkedIn profile by the name in its url, linkedin.com/in/<name>
-pub fn linkedin_key(url: &str) -> Option<String> {
+//a LinkedIn profile's url as https://www.linkedin.com/in/<name>, however it was written
+pub fn linkedin_url(url: &str) -> Option<String> {
     let lower = url.trim().to_lowercase();
     let (_, rest) = lower.split_once("linkedin.com/in/")?;
     let name = rest.split(['/', '?', '#']).next()?;
-    (!name.is_empty()).then(|| format!("linkedin:{name}"))
+    (!name.is_empty()).then(|| format!("https://www.linkedin.com/in/{name}"))
 }
 
-//every handle someone can be matched on
+pub fn linkedin_key(url: &str) -> Option<String> {
+    linkedin_url(url).map(|u| format!("linkedin:{u}"))
+}
+
+//every way someone can be matched on, as `email:<lowercased>`, `phone:<+E.164>` or `linkedin:<its url>`
 pub fn keys(emails: &[String], phones: &[String], linkedin: Option<&str>) -> Vec<String> {
     let mut keys: Vec<String> = emails.iter().filter_map(|e| email_key(e))
         .chain(phones.iter().filter_map(|p| phone_key(p)))

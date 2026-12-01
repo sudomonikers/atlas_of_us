@@ -1,7 +1,8 @@
 import { request } from '../auth/api';
 
 //the people in your life and how you know them: friends, family and the people you work with, and where each works.
-//What you know about someone is yours alone, and every link you draw is yours
+//Someone who isn't on the Atlas yet is a stub everyone who knows them shares, until they make an account. Your people
+//are seen by anyone when your profile is public
 
 export type LinkType = 'friend' | 'family' | 'work';
 
@@ -30,8 +31,9 @@ export interface Contact {
   emails: string[];
   phones: string[];
   linkedin: string | null;
-  note: string | null;
+  note: string | null; //yours, about them
   source: string | null; //manual, linkedin, vcard or google
+  account: boolean; //whether they've made an account, and so set their own name
   username: string | null; //their Atlas profile, when it's public
 }
 
@@ -97,6 +99,7 @@ export interface Work {
 }
 
 export const getNetwork = () => request<Network>('GET', '/social');
+export const getPeopleOf = (username: string) => request<Network>('GET', `/social/u/${encodeURIComponent(username)}`); //when their profile is public
 export const addPerson = (card: Card) => request<Network & { id: string }>('POST', '/social/people', card); //with who was added
 export const editPerson = (id: string, card: Card) => request<Network>('PATCH', `/social/people/${encodeURIComponent(id)}`, card);
 export const removePerson = (id: string) => request<Network>('DELETE', `/social/people/${encodeURIComponent(id)}`);

@@ -1,8 +1,8 @@
 //the people in a person's life and how they know them: friends, family and the people they work with, and where each
-//has worked. Everyone is a Person, one node however many people know them, matched on the emails, phones and LinkedIn
-//profiles they're reached at (Handles), and claimed when they make an account with one. What a person knows about
-//someone (their name for them, how to reach them, a note) is on their own HAS_CONTACT, and every link they draw has
-//them as its `by`, so nobody sees another's address book. See documentation/architecture/social.md
+//has worked. Everyone is a Person, one node however many people know them. Someone without an account is a stub that
+//holds what was imported about them, with their emails, phones and LinkedIn profile on its PersonConfig, until they
+//make an account with one of those and set it themselves. A person's people are seen by anyone when their profile is
+//public. See documentation/architecture/social.md
 use std::collections::HashMap;
 
 use atlas_shared::social::{self, TYPES};
@@ -17,6 +17,7 @@ pub mod import;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(get_network))
+        .route("/u/{username}", get(get_people_of))
         .route("/people", post(add_person))
         .route("/people/{id}", patch(edit_person).delete(remove_person))
         .route("/relationships", post(set_relationship))
@@ -43,7 +44,8 @@ fn bad_request(message: &str) -> Failure {
     (StatusCode::BAD_REQUEST, message.to_string())
 }
 
-//someone in their people, as their card has them
+//someone in their people. An account's name is its own and its emails and phones stay its own, and a stub has what
+//was imported or added about them
 #[derive(Serialize, Deserialize)]
 struct Contact {
     id: String,
@@ -51,8 +53,9 @@ struct Contact {
     emails: Vec<String>,
     phones: Vec<String>,
     linkedin: Option<String>,
-    note: Option<String>,
+    note: Option<String>, //theirs, about this person
     source: Option<String>, //manual, linkedin, vcard or google
+    account: bool, //whether they've made an account, and set their own name
     username: Option<String>, //their Atlas profile, when they have a public one
 }
 
@@ -83,7 +86,7 @@ struct Job {
 
 #[derive(Serialize)]
 pub struct Network {
-    me: String, //their own id, the middle of the graph
+    me: String, //the id of whose people they are, the middle of the graph
     name: String,
     people: Vec<Contact>,
     relationships: Vec<Relationship>,
@@ -100,8 +103,15 @@ async fn network(graph: &Graph, me: &str) -> Result<Network, Failure> {
         MATCH (me:Person {{id: $me}})
         RETURN me.id AS me, trim(coalesce(me.firstName, '') + ' ' + coalesce(me.lastName, '')) AS name,
                COLLECT {{ MATCH (me)-[k:HAS_CONTACT]->(c:Person)
-                          RETURN {{id: c.id, name: k.name, emails: coalesce(k.emails, []), phones: coalesce(k.phones, []), linkedin: k.linkedin,
-                                  note: k.note, source: k.source, username: CASE WHEN c.public THEN c.username END}} AS c ORDER BY toLower(c.name) }} AS people,
+                          OPTIONAL MATCH (c)-[:HAS_CONFIG]->(cc:PersonConfig)
+                          WITH k, c, cc, c.username IS NOT NULL AS account
+                          RETURN {{id: c.id,
+                                  name: CASE WHEN account THEN trim(coalesce(c.firstName, '') + ' ' + coalesce(c.lastName, '')) ELSE c.name END,
+                                  emails: CASE WHEN account THEN [] ELSE coalesce(cc.emails, []) END,
+                                  phones: CASE WHEN account THEN [] ELSE coalesce(cc.phones, []) END,
+                                  linkedin: CASE WHEN account THEN null ELSE cc.linkedin END,
+                                  note: k.note, source: k.source, account: account,
+                                  username: CASE WHEN c.public THEN c.username END}} AS c ORDER BY toLower(c.name) }} AS people,
                {relationships} AS relationships,
                COLLECT {{ MATCH (a:Person)-[w:WORKED_AT {{by: $me}}]->(o:Organization)
                           RETURN {{id: w.id, person: a.id, organization: o.name, title: w.title, from: w.from, to: w.to}} }} AS jobs
@@ -118,6 +128,20 @@ async fn network(graph: &Graph, me: &str) -> Result<Network, Failure> {
 
 async fn get_network(State(state): State<AppState>, user: AuthUser) -> Result<Json<Network>, Failure> {
     Ok(Json(network(&state.graph, &user.person_id).await?))
+}
+
+//someone else's people, seen the way their profile is: by anyone when it's public, and only by them when it's private
+async fn get_people_of(State(state): State<AppState>, user: AuthUser, Path(username): Path<String>) -> Result<Json<Network>, Failure> {
+    let mut rows = state.graph.execute(query("
+        MATCH (p:Person {username: toLower($username)})
+        WHERE coalesce(p.public, false) OR p.id = $viewerId
+        RETURN p.id AS id
+    ").param("username", username).param("viewerId", user.person_id.as_str())).await.map_err(internal)?;
+    let id: String = rows.next().await.map_err(internal)?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "Their people aren't public.".to_string()))?
+        .get("id").map_err(internal)?;
+    drop(rows);
+    Ok(Json(network(&state.graph, &id).await?))
 }
 
 //someone to add to their people, or what to change about one
@@ -147,10 +171,10 @@ impl Card {
         if self.emails.len() > MAX_HANDLES || self.phones.len() > MAX_HANDLES {
             return Err(bad_request(&format!("A card can have up to {MAX_HANDLES} emails and {MAX_HANDLES} phones.")));
         }
-        self.linkedin = self.linkedin.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
-        if self.linkedin.as_deref().is_some_and(|l| social::linkedin_key(l).is_none()) {
-            return Err(bad_request("A LinkedIn profile's link has linkedin.com/in/ in it."));
-        }
+        self.linkedin = match self.linkedin.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+            Some(l) => Some(social::linkedin_url(l).ok_or_else(|| bad_request("A LinkedIn profile's link has linkedin.com/in/ in it."))?),
+            None => None,
+        };
         self.note = self.note.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         if self.note.as_deref().is_some_and(|n| n.chars().count() > MAX_NOTE_CHARS) {
             return Err(bad_request(&format!("Keep the note to {MAX_NOTE_CHARS} characters.")));
@@ -163,23 +187,47 @@ impl Card {
     }
 }
 
+//who each of the keys reaches, by `social::keys`: an account by its own email or phone, and a stub by the emails, phones
+//and profile on its PersonConfig. An account comes first where a key reaches both
+pub async fn reached(graph: &Graph, keys: &[String]) -> Result<HashMap<String, String>, neo4rs::Error> {
+    let mut rows = graph.execute(query("
+        WITH $keys AS keys
+        RETURN COLLECT { UNWIND keys AS k WITH k WHERE k STARTS WITH 'email:' MATCH (p:Person {email: substring(k, 6)}) RETURN [k, p.id] }
+             + COLLECT { UNWIND keys AS k WITH k WHERE k STARTS WITH 'phone:' MATCH (p:Person {phone: substring(k, 6)}) RETURN [k, p.id] }
+             + COLLECT { MATCH (p:Person)-[:HAS_CONFIG]->(c:PersonConfig) WHERE p.username IS NULL
+                         UNWIND [e IN coalesce(c.emails, []) | 'email:' + e] + [x IN coalesce(c.phones, []) | 'phone:' + x]
+                                + [l IN CASE WHEN c.linkedin IS NULL THEN [] ELSE [c.linkedin] END | 'linkedin:' + l] AS k
+                         WITH p, k WHERE k IN keys
+                         RETURN [k, p.id] } AS reached
+    ").param("keys", keys.to_vec())).await?;
+    let pairs: Vec<Vec<String>> = match rows.next().await? {
+        Some(row) => row.get("reached")?,
+        None => Vec::new(),
+    };
+    let mut reaches = HashMap::new();
+    for pair in pairs {
+        if let [k, id] = &pair[..] {
+            reaches.entry(k.clone()).or_insert_with(|| id.clone());
+        }
+    }
+    Ok(reaches)
+}
+
 //adds each card to their people and gives back the id of the person it is: `existing` when that's one of their people
-//already, otherwise whoever an email, phone or profile on it reaches, or someone new. A card that reaches them is left
-//out, with None. What a card adds to one already in their people goes onto their card, which keeps its name
+//already, otherwise whoever an email, phone or profile on it reaches, or a new stub. A card that reaches them is left
+//out, with None. What a card adds to a stub goes onto the stub, which keeps its name, and an account keeps what it set
 pub async fn add_people(graph: &Graph, me: &str, cards: &[(Card, Option<String>)], source: &str) -> Result<Vec<Option<String>>, neo4rs::Error> {
     let keys: Vec<Vec<String>> = cards.iter().map(|(c, _)| c.keys()).collect();
+    let mut reaches = reached(graph, &keys.concat()).await?;
     let mut rows = graph.execute(query("
         MATCH (me:Person {id: $me})
-        RETURN COLLECT { UNWIND $keys AS k MATCH (:Handle {key: k})<-[:REACHED_AT]-(p:Person) RETURN [k, p.id] } AS reached,
-               COLLECT { MATCH (me)-[:HAS_CONTACT]->(c:Person) WHERE c.id IN $existing RETURN c.id } AS mine
-    ").param("me", me).param("keys", keys.concat())
-        .param("existing", cards.iter().filter_map(|(_, e)| e.clone()).collect::<Vec<_>>())).await?;
-    let (reached, mine): (Vec<Vec<String>>, Vec<String>) = match rows.next().await? {
-        Some(row) => (row.get("reached")?, row.get("mine")?),
+        RETURN COLLECT { MATCH (me)-[:HAS_CONTACT]->(c:Person) WHERE c.id IN $existing RETURN c.id } AS mine
+    ").param("me", me).param("existing", cards.iter().filter_map(|(_, e)| e.clone()).collect::<Vec<_>>())).await?;
+    let mine: Vec<String> = match rows.next().await? {
+        Some(row) => row.get("mine")?,
         None => return Ok(vec![None; cards.len()]),
     };
     drop(rows);
-    let mut reaches: HashMap<String, String> = reached.into_iter().filter_map(|kv| Some((kv.first()?.clone(), kv.get(1)?.clone()))).collect();
 
     let mut ids = Vec::with_capacity(cards.len());
     let mut writes = Vec::new();
@@ -191,19 +239,22 @@ pub async fn add_people(graph: &Graph, me: &str, cards: &[(Card, Option<String>)
             ids.push(None);
             continue;
         }
-        //a handle goes to the first person it reaches, so two cards in one batch that share one are one person
-        let new_keys: Vec<String> = keys.into_iter().filter(|k| !reaches.contains_key(k)).collect();
-        for k in &new_keys {
-            reaches.insert(k.clone(), id.clone());
+        //an email, phone or profile reaches one person, so one that reaches someone else stays theirs, and two cards in
+        //one batch that share one are one person
+        let free = |key: Option<String>| key.is_none_or(|k| reaches.get(&k).is_none_or(|r| *r == id));
+        let emails: Vec<String> = card.emails.iter().filter(|e| free(social::email_key(e))).cloned().collect();
+        let phones: Vec<String> = card.phones.iter().filter(|p| free(social::phone_key(p))).cloned().collect();
+        let linkedin = card.linkedin.clone().filter(|l| free(social::linkedin_key(l)));
+        for k in keys {
+            reaches.entry(k).or_insert_with(|| id.clone());
         }
         writes.push(neo4rs::BoltType::from(HashMap::from([
             ("id", neo4rs::BoltType::from(id.as_str())),
             ("name", card.name.as_str().into()),
-            ("emails", card.emails.clone().into()),
-            ("phones", card.phones.clone().into()),
-            ("linkedin", card.linkedin.clone().into()),
+            ("emails", emails.into()),
+            ("phones", phones.into()),
+            ("linkedin", linkedin.into()),
             ("note", card.note.clone().into()),
-            ("keys", new_keys.into()),
         ])));
         ids.push(Some(id));
     }
@@ -213,15 +264,12 @@ pub async fn add_people(graph: &Graph, me: &str, cards: &[(Card, Option<String>)
             UNWIND $rows AS row
             MERGE (p:Person {id: row.id}) ON CREATE SET p.name = row.name, p.createdAt = datetime()
             MERGE (me)-[k:HAS_CONTACT]->(p) ON CREATE SET k.addedAt = datetime(), k.source = $source
-            SET k.name = coalesce(k.name, row.name),
-                k.emails = coalesce(k.emails, []) + [e IN row.emails WHERE NOT e IN coalesce(k.emails, [])],
-                k.phones = coalesce(k.phones, []) + [x IN row.phones WHERE NOT x IN coalesce(k.phones, [])],
-                k.linkedin = coalesce(row.linkedin, k.linkedin), k.note = coalesce(row.note, k.note), k.updatedAt = datetime()
-            WITH p, row
-            UNWIND row.keys AS key
-            MERGE (h:Handle {key: key}) ON CREATE SET h.kind = split(key, ':')[0]
-            WITH p, h WHERE NOT EXISTS { (h)<-[:REACHED_AT]-(:Person) }
-            MERGE (p)-[:REACHED_AT]->(h)
+            SET k.note = coalesce(row.note, k.note), k.updatedAt = datetime()
+            WITH p, row WHERE p.username IS NULL
+            MERGE (p)-[:HAS_CONFIG]->(c:PersonConfig)
+            SET c.emails = coalesce(c.emails, []) + [e IN row.emails WHERE NOT e IN coalesce(c.emails, [])],
+                c.phones = coalesce(c.phones, []) + [x IN row.phones WHERE NOT x IN coalesce(c.phones, [])],
+                c.linkedin = coalesce(c.linkedin, row.linkedin)
         ").param("me", me).param("rows", chunk.to_vec()).param("source", source)).await?;
     }
     Ok(ids)
@@ -244,33 +292,35 @@ async fn add_person(State(state): State<AppState>, user: AuthUser, Json(card): J
     Ok(Json(Added { id, network: network(&state.graph, &user.person_id).await? }))
 }
 
-//changes their card for one of their people. Emails, phones and a profile new to the Atlas are matched on from then on
+//changes one of their people. Their note is theirs to change. A stub's name, emails, phones and profile are changed
+//for everyone who has them, and an account's are its own, so only the note changes for one
 async fn edit_person(State(state): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(card): Json<Card>) -> Result<Json<Network>, Failure> {
     let card = card.checked()?;
     let mut rows = state.graph.execute(query("
+        MATCH (:Person {id: $me})-[:HAS_CONTACT]->(p:Person {id: $id})
+        RETURN p.username IS NOT NULL AS account
+    ").param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
+    let account: bool = rows.next().await.map_err(internal)?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "They aren't in your people.".to_string()))?
+        .get("account").map_err(internal)?;
+    drop(rows);
+    if !account && reached(&state.graph, &card.keys()).await.map_err(internal)?.values().any(|r| *r != id) {
+        return Err((StatusCode::CONFLICT, "Someone else is already reached at one of those.".to_string()));
+    }
+    state.graph.run(query("
         MATCH (:Person {id: $me})-[k:HAS_CONTACT]->(p:Person {id: $id})
-        SET k.name = $name, k.emails = $emails, k.phones = $phones, k.linkedin = $linkedin, k.note = $note, k.updatedAt = datetime()
-        WITH p
-        CALL {
-            WITH p
-            UNWIND $keys AS key
-            MERGE (h:Handle {key: key}) ON CREATE SET h.kind = split(key, ':')[0]
-            WITH p, h WHERE NOT EXISTS { (h)<-[:REACHED_AT]-(:Person) }
-            MERGE (p)-[:REACHED_AT]->(h)
-        }
-        RETURN p.id AS id
+        SET k.note = $note, k.updatedAt = datetime()
+        WITH p WHERE p.username IS NULL
+        SET p.name = $name
+        MERGE (p)-[:HAS_CONFIG]->(c:PersonConfig)
+        SET c.emails = $emails, c.phones = $phones, c.linkedin = $linkedin
     ").param("me", user.person_id.as_str()).param("id", id.as_str()).param("name", card.name.as_str())
         .param("emails", card.emails.clone()).param("phones", card.phones.clone()).param("linkedin", card.linkedin.clone())
-        .param("note", card.note.clone()).param("keys", card.keys())).await.map_err(internal)?;
-    if rows.next().await.map_err(internal)?.is_none() {
-        return Err((StatusCode::NOT_FOUND, "They aren't in your people.".to_string()));
-    }
-    drop(rows);
+        .param("note", card.note.clone())).await.map_err(internal)?;
     Ok(Json(network(&state.graph, &user.person_id).await?))
 }
 
-//takes them out of their people, with every link they drew to them. Someone without an account that nobody else has in
-//their people is forgotten
+//takes them out of their people, with every link they drew to them
 async fn remove_person(State(state): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Network>, Failure> {
     let mut rows = state.graph.execute(query("
         MATCH (:Person {id: $me})-[k:HAS_CONTACT]->(p:Person {id: $id})
@@ -281,14 +331,7 @@ async fn remove_person(State(state): State<AppState>, user: AuthUser, Path(id): 
             MATCH (p)-[r:FRIEND_OF|FAMILY_OF|WORKS_WITH|WORKED_AT]-() WHERE r.by = $me
             DELETE r
         }
-        WITH p, p.id AS id
-        CALL {
-            WITH p
-            WITH p WHERE p.username IS NULL AND NOT EXISTS { ()-[:HAS_CONTACT]->(p) }
-            OPTIONAL MATCH (p)-[:REACHED_AT]->(h:Handle)
-            DETACH DELETE h, p
-        }
-        RETURN id
+        RETURN p.id AS id
     ").param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
     if rows.next().await.map_err(internal)?.is_none() {
         return Err((StatusCode::NOT_FOUND, "They aren't in your people.".to_string()));
@@ -447,20 +490,14 @@ async fn set_job(State(state): State<AppState>, user: AuthUser, Json(mut work): 
     Ok(Json(network(&state.graph, &user.person_id).await?))
 }
 
-//takes away a job they recorded, and the organization once nobody's recorded working there
+//takes away a job they recorded
 async fn remove_job(State(state): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Network>, Failure> {
     let mut rows = state.graph.execute(query("
-        MATCH ()-[w:WORKED_AT {id: $id}]->(o:Organization) WHERE w.by = $me
+        MATCH ()-[w:WORKED_AT {id: $id}]->(:Organization) WHERE w.by = $me
         DELETE w
-        WITH o, count(*) AS removed
-        CALL {
-            WITH o
-            WITH o WHERE NOT EXISTS { ()-[:WORKED_AT]->(o) }
-            DETACH DELETE o
-        }
-        RETURN removed
+        RETURN count(*) AS removed
     ").param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
-    if rows.next().await.map_err(internal)?.is_none() {
+    if rows.next().await.map_err(internal)?.and_then(|r| r.get::<i64>("removed").ok()).unwrap_or(0) == 0 {
         return Err((StatusCode::NOT_FOUND, "That job isn't one you recorded.".to_string()));
     }
     drop(rows);

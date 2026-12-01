@@ -67,7 +67,7 @@ struct Owner {
     first: Option<String>,
     last: Option<String>,
     organizations: Vec<String>,
-    own: Vec<String>, //their own handles, so their own card is left out
+    own: Vec<String>, //their own email and phone, as `social::keys`, so their own card is left out
     contacts: Vec<Known>,
 }
 
@@ -91,14 +91,20 @@ async fn read(graph: &Graph, job: &ImportJob) -> Result<usize, BoxError> {
         MATCH (p:Person {id: $personId})
         RETURN p.firstName AS first, p.lastName AS last,
                COLLECT { MATCH (p)-[:WORKED_AT {by: p.id}]->(o:Organization) RETURN DISTINCT o.name } AS organizations,
-               COLLECT { MATCH (p)-[:REACHED_AT]->(h:Handle) RETURN h.key } AS own,
-               COLLECT { MATCH (p)-[k:HAS_CONTACT]->(c:Person)
-                         RETURN {id: c.id, name: toLower(k.name), keys: COLLECT { MATCH (c)-[:REACHED_AT]->(h:Handle) RETURN h.key }} } AS contacts
+               [e IN [p.email] WHERE e IS NOT NULL | 'email:' + e] + [x IN [p.phone] WHERE x IS NOT NULL | 'phone:' + x] AS own,
+               COLLECT { MATCH (p)-[:HAS_CONTACT]->(c:Person)
+                         OPTIONAL MATCH (c)-[:HAS_CONFIG]->(cc:PersonConfig)
+                         WITH c, CASE WHEN c.username IS NULL THEN cc END AS cc
+                         RETURN {id: c.id,
+                                 name: toLower(coalesce(c.name, trim(coalesce(c.firstName, '') + ' ' + coalesce(c.lastName, '')))),
+                                 keys: [e IN coalesce(cc.emails, []) + [x IN [c.email] WHERE x IS NOT NULL] | 'email:' + e]
+                                       + [x IN coalesce(cc.phones, []) + [y IN [c.phone] WHERE y IS NOT NULL] | 'phone:' + x]
+                                       + [l IN CASE WHEN cc.linkedin IS NULL THEN [] ELSE [cc.linkedin] END | 'linkedin:' + l]} } AS contacts
     ").param("personId", job.person_id.as_str())).await?;
     let owner: Owner = rows.next().await?.ok_or("that person doesn't exist")?.to()?;
     drop(rows);
 
-    //their own card is left out, and the rest are matched to their people by a handle, or by name for a card with none
+    //their own card is left out, and the rest are matched to their people by an email, phone or profile, or by name for a card with none of those
     let own: HashSet<&String> = owner.own.iter().collect();
     let by_key: HashMap<&String, &String> = owner.contacts.iter().flat_map(|k| k.keys.iter().map(move |key| (key, &k.id))).collect();
     let by_name: HashMap<&String, &String> = owner.contacts.iter().map(|k| (&k.name, &k.id)).collect();
@@ -406,7 +412,7 @@ fn vcards(text: &str) -> Vec<Candidate> {
 }
 
 //one card per person: cards that share an email, a phone or a profile are the same person, as are cards with the same
-//name and none of those. A card with no name or handle is left out
+//name and none of those. A card with none of those and no name is left out
 fn fold(cards: Vec<Candidate>) -> Vec<Candidate> {
     let mut folded: Vec<Candidate> = Vec::new();
     let mut by_key: HashMap<String, usize> = HashMap::new();

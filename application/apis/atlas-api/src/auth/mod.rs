@@ -235,28 +235,23 @@ pub async fn create_user(
         Argon2::default().hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng)).map(|h| h.to_string())
     }).await.map_err(|e| internal(&e))?.map_err(|e| internal(&e))?;
 
-    //someone already in other people's people, by this email or phone, becomes this account, and the email and phone
-    //reach them from now on (documentation/architecture/social.md)
-    let keys = atlas_shared::social::keys(std::slice::from_ref(&email), std::slice::from_ref(&phone), None);
+    //a stub already in other people's people at this email or phone becomes this account, and what was imported about
+    //them gives way to what they set (documentation/architecture/social.md)
     let mut created = state.graph.execute(query("
         CALL {
-            OPTIONAL MATCH (s:Person)-[:REACHED_AT]->(h:Handle) WHERE h.key IN $keys AND s.username IS NULL
-            RETURN s.id AS shadow LIMIT 1
+            OPTIONAL MATCH (s:Person)-[:HAS_CONFIG]->(c:PersonConfig)
+            WHERE s.username IS NULL AND ($email IN coalesce(c.emails, []) OR $phone IN coalesce(c.phones, []))
+            RETURN s.id AS stub LIMIT 1
         }
-        MERGE (p:Person {id: coalesce(shadow, randomUUID())})
+        MERGE (p:Person {id: coalesce(stub, randomUUID())})
         SET p.phone = $phone, p.firstName = $firstName, p.lastName = $lastName, p.email = $email, p.birthday = $birthday,
             p.username = $username, p.passwordHash = $passwordHash, p.createdDate = datetime(), p.credits = $credits
         REMOVE p.name, p.createdAt
         WITH p
         CALL {
             WITH p
-            UNWIND $keys AS key
-            MERGE (h:Handle {key: key}) ON CREATE SET h.kind = split(key, ':')[0]
-            WITH p, h
-            OPTIONAL MATCH (h)<-[old:REACHED_AT]-(o:Person) WHERE o <> p
-            DELETE old
-            WITH DISTINCT p, h
-            MERGE (p)-[:REACHED_AT]->(h)
+            OPTIONAL MATCH (p)-[:HAS_CONFIG]->(c:PersonConfig)
+            REMOVE c.emails, c.phones, c.linkedin
         }
         RETURN p.id AS id, p.phone AS phone, p.firstName AS first_name, p.lastName AS last_name, p.email AS email,
                p.birthday AS birthday, p.username AS username, coalesce(p.public, false) AS public, coalesce(p.admin, false) AS admin
@@ -269,7 +264,6 @@ pub async fn create_user(
         .param("birthday", birthday)
         .param("passwordHash", password_hash)
         .param("credits", crate::credits::FREE_CREDITS)
-        .param("keys", keys)
     ).await.map_err(constraint_failed)?;
     let row = created.next().await.map_err(constraint_failed)?.ok_or_else(|| internal(&"person was not created"))?;
     let person = row.to::<Person>().map_err(|e| internal(&e))?;
