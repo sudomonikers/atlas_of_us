@@ -14,7 +14,7 @@ export default function Home() {
     <div style={styles.page} className="comic-page">
       <Nav />
       <h1 style={styles.title} className="comic-title">
-        The Atlas of Us
+        Atlas of Us
       </h1>
       <Strip />
       <section style={styles.blurb} className="comic-panel comic-pop">
