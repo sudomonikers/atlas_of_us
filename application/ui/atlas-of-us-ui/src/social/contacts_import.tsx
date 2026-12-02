@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { canSpend, cost, refreshCredits, useCredits } from '../credits/api';
-import { GetCredits } from '../credits/get_credits';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Checkbox } from '../shared_components/checkbox';
+import { Select } from '../shared_components/select';
 import { FileUpload } from '../shared_components/file_upload';
 import { Thinking } from '../shared_components/thinking';
-import { confirmImport, discardImport, getImport, importContacts, KINDS, MAX_EXPORT_MB, TYPE_NAMES, type Candidate, type Import, type Imported, type LinkType } from './api';
+import { confirmImport, discardImport, getImport, importContacts, LINK_GROUPS, MAX_EXPORT_MB, TYPE_NAMES, type Candidate, type Import, type Imported, type LinkType } from './api';
 import { styles } from './styles';
 
 //how often an export being read is checked on, and for how long before saying it's taking a while
@@ -16,28 +15,23 @@ const PAGE = 100;
 
 const NONE: Import = { status: 'none', file_name: null, source: null, contacts: [], positions: [] };
 
-//importing contacts: upload an export, Atlas reads it for the people in it and how you likely know each, and you change
-//and confirm who goes into your people
+//importing contacts: upload an export, Atlas reads it for the people in it, and you change and confirm who goes into
+//your people
 export function ContactsImport({ onImported }: { onImported: () => void }) {
   const [state, setState] = useState<Import>();
   const [error, setError] = useState<string>();
   const [slow, setSlow] = useState(false);
   const [added, setAdded] = useState<Imported>();
-  const credits = useCredits();
 
   useEffect(() => {
     getImport().then(setState, (e: Error) => setError(e.message));
   }, []);
 
-  //while it's being read, check on it until it's done or it's taking too long. A failure gives the credit back, so
-  //the balance is read again once it's done either way
+  //while it's being read, check on it until it's done or it's taking too long
   const reading = state?.status === 'reading';
   const started = useRef(0);
   useEffect(() => {
-    if (!reading) {
-      refreshCredits();
-      return;
-    }
+    if (!reading) return;
     started.current = Date.now();
     const timer = setInterval(() => {
       if (Date.now() - started.current > CHECK_FOR) {
@@ -83,43 +77,41 @@ export function ContactsImport({ onImported }: { onImported: () => void }) {
     <section className="comic-panel" style={styles.panel}>
       <h2 style={styles.heading}>Import your contacts</h2>
       <p style={styles.text}>
-        Hand me an export of your contacts and I'll find everyone in it, fold duplicate cards together, and guess how you know each
-        person. You'll see all of it before anything's added. Only you see what's on your cards.
+        Hand me an export of your contacts and I'll find everyone in it, fold duplicate cards together, and spot the people already in
+        your people. From LinkedIn, I'll guess who you know through work. You'll see all of it before anything's added, and I'll point out names worth checking.
       </p>
       <ul style={{ ...styles.text, margin: 0, paddingLeft: 22 }}>
         <li><strong>LinkedIn:</strong> Settings, Data privacy, Get a copy of your data, then pick Connections (add Positions for your own jobs). Upload the .zip, or just Connections.csv.</li>
         <li><strong>iPhone or Mac:</strong> in Contacts, select all and Export vCard. You'll get a .vcf file.</li>
         <li><strong>Google or Android:</strong> contacts.google.com, Export, Google CSV.</li>
       </ul>
-      {state.status === 'failed' && <p style={styles.note}>I couldn't read your last one just now, and your credit is back. Try again?</p>}
-      {canSpend(credits) ? (
-        <FileUpload
-          onUpload={async (file) => setState(await importContacts(file))}
-          label={`Upload my contacts${cost(credits)}`}
-          accept=".zip,.csv,.vcf,.vcard"
-          maxMb={MAX_EXPORT_MB}
-          hint={`A .zip, .csv or .vcf up to ${MAX_EXPORT_MB} MB`}
-        />
-      ) : (
-        <GetCredits buttonStyle={styles.primary} />
-      )}
+      {state.status === 'failed' && <p style={styles.note}>I couldn't read your last one just now. Try again?</p>}
+      <FileUpload
+        onUpload={async (file) => setState(await importContacts(file))}
+        label="Upload my contacts"
+        accept=".zip,.csv,.vcf,.vcard"
+        maxMb={MAX_EXPORT_MB}
+        hint={`A .zip, .csv or .vcf up to ${MAX_EXPORT_MB} MB`}
+      />
     </section>
   );
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-//whether someone's added, and the link drawn to them, as "type:kind", or empty for none yet
+//whether someone's added, the name they're added under, and the link drawn to them, as "type:kind", or empty for none
+//yet
 interface Choice {
   added: boolean;
+  name: string;
   link: string;
 }
 
-type Filter = 'all' | LinkType | 'none' | 'existing';
+type Filter = 'all' | 'check' | LinkType | 'none' | 'existing';
 
 function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (added: Imported) => void; onDiscarded: () => void }) {
   const [choices, setChoices] = useState<Map<number, Choice>>(
-    () => new Map(state.contacts.map((c) => [c.index, { added: !c.existing, link: c.suggestion ? `${c.suggestion.type}:${c.suggestion.kind}` : '' }])),
+    () => new Map(state.contacts.map((c) => [c.index, { added: !c.existing, name: c.name, link: c.suggestion ? `${c.suggestion.type}:${c.suggestion.kind}` : '' }])),
   );
   const [positions, setPositions] = useState(state.positions.length > 0);
   const [filter, setFilter] = useState<Filter>('all');
@@ -130,8 +122,8 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
 
   const choose = (index: number, change: Partial<Choice>) => setChoices((c) => new Map(c).set(index, { ...c.get(index)!, ...change }));
   const matches = (c: Candidate) =>
-    (filter === 'all' || (filter === 'none' ? !c.suggestion && !c.existing : filter === 'existing' ? !!c.existing : c.suggestion?.type === filter))
-    && (!query.trim() || `${c.name} ${c.organization ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+    (filter === 'all' || (filter === 'check' ? c.check_name : filter === 'none' ? !c.suggestion && !c.existing : filter === 'existing' ? !!c.existing : c.suggestion?.type === filter))
+    && (!query.trim() || `${choices.get(c.index)!.name} ${c.name} ${c.organization ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
   const listed = state.contacts.filter(matches);
   const chosen = state.contacts.filter((c) => choices.get(c.index)?.added);
   const tickAll = (on: boolean) => setChoices((c) => {
@@ -142,17 +134,20 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
 
   const filters: [Filter, string, number][] = [
     ['all', 'Everyone', state.contacts.length],
+    ['check', 'Check their name', state.contacts.filter((c) => c.check_name).length],
     ...(Object.keys(TYPE_NAMES) as LinkType[]).map((t): [Filter, string, number] => [t, `Looks like ${TYPE_NAMES[t].toLowerCase()}`, state.contacts.filter((c) => c.suggestion?.type === t).length]),
     ['none', 'No guess', state.contacts.filter((c) => !c.suggestion && !c.existing).length],
     ['existing', 'Already yours', state.contacts.filter((c) => c.existing).length],
   ];
 
+  const unnamed = chosen.filter((c) => !choices.get(c.index)!.name.trim()).length;
   const add = () => {
     setBusy('adding');
     setError(undefined);
     confirmImport(chosen.map((c) => {
       const [type, kind] = choices.get(c.index)!.link.split(':');
-      return { index: c.index, type: (type || null) as LinkType | null, kind: kind || null, closeness: null };
+      const { name } = choices.get(c.index)!;
+      return { index: c.index, name: name.trim(), type: (type || null) as LinkType | null, kind: kind || null, closeness: null };
     }), positions).then(onAdded, (e: Error) => {
       setError(e.message);
       setBusy(undefined);
@@ -170,7 +165,8 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
     <div style={{ ...styles.column, gap: 18 }}>
       <p style={styles.text}>
         I found {count(state.contacts.length, 'person', 'people')} in <strong>{state.file_name ?? 'your export'}</strong>. Untick anyone
-        you don't want, and change how you know them where I guessed wrong.
+        you don't want, and set how you know each one. The name you add someone under is the name
+        everyone who knows them sees, until they join the Atlas, so give a full name where you can.
       </p>
       {state.positions.length > 0 && (
         <section className="comic-panel" style={styles.panel}>
@@ -204,10 +200,11 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
           <Thinking label="Adding them to your people" />
         ) : (
           <>
-            <button className="comic-lift" style={styles.primary} disabled={!!busy || (chosen.length === 0 && !positions)} onClick={add}>
+            <button className="comic-lift" style={styles.primary} disabled={!!busy || unnamed > 0 || (chosen.length === 0 && !positions)} onClick={add}>
               Add {count(chosen.length, 'person', 'people')}
             </button>
             <button className="comic-lift" style={styles.secondary} disabled={!!busy} onClick={discard}>Start over</button>
+            {unnamed > 0 && <span style={styles.small}>Give {count(unnamed, 'person', 'people')} you're adding a name first.</span>}
           </>
         )}
         {error && <AtlasError message={error} size={36} />}
@@ -216,26 +213,47 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
   );
 }
 
+//someone in the export: whether they're added, the name they're added under, and how you know them. A name worth
+//checking starts open to edit, and any other opens with "edit name"
 function Row({ candidate: c, choice, disabled, onChange }: { candidate: Candidate; choice: Choice; disabled: boolean; onChange: (change: Partial<Choice>) => void }) {
+  const [editing, setEditing] = useState(c.check_name);
+  const [opened, setOpened] = useState(false); //by "edit name", so the field takes focus
   const work = [c.title, c.organization].filter(Boolean).join(' at ');
   return (
     <li className="comic-panel" style={{ ...styles.panel, padding: '10px 16px', gap: 6, opacity: choice.added ? 1 : 0.55 }}>
       <div style={styles.row}>
-        <Checkbox checked={choice.added} onChange={(added) => onChange({ added })} label={c.name} disabled={disabled} />
+        <Checkbox checked={choice.added} onChange={(added) => onChange({ added })} label={choice.name || c.name} disabled={disabled} />
         {c.existing && <span style={styles.tag}>Already in your people</span>}
+        {c.check_name && <span style={styles.tag}>Check their name</span>}
         {work && <span style={styles.small}>{work}</span>}
+        {choice.added && !editing && (
+          <button style={styles.link} disabled={disabled} onClick={() => { setEditing(true); setOpened(true); }}>edit name</button>
+        )}
       </div>
+      {choice.added && editing && (
+        <label style={{ ...styles.label, flex: 'none' }}>
+          {c.check_name ? 'Their full name' : 'Their name'}
+          <input
+            style={styles.input}
+            value={choice.name}
+            disabled={disabled}
+            autoFocus={opened}
+            placeholder="Given and family name"
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
+          {choice.name.trim() !== c.name && <span style={styles.small}>saved as {c.name} in your export</span>}
+        </label>
+      )}
       {c.hints.length > 0 && <p style={styles.small}>{c.hints.join(' · ')}</p>}
       {choice.added && (
         <div style={styles.row}>
-          <select style={styles.input} value={choice.link} disabled={disabled} aria-label={`How you know ${c.name}`} onChange={(e) => onChange({ link: e.target.value })}>
-            <option value="">Not sure yet</option>
-            {(Object.keys(KINDS) as LinkType[]).map((type) => (
-              <optgroup key={type} label={TYPE_NAMES[type]}>
-                {KINDS[type].map(([k, label]) => <option key={k} value={`${type}:${k}`}>{label}</option>)}
-              </optgroup>
-            ))}
-          </select>
+          <Select
+            value={choice.link}
+            options={[{ value: '', label: 'Not sure yet' }, ...LINK_GROUPS]}
+            onChange={(link) => onChange({ link })}
+            label={`How you know ${choice.name || c.name}`}
+            disabled={disabled}
+          />
           {c.suggestion && <span style={styles.small}>my guess, from {c.suggestion.why}</span>}
         </div>
       )}

@@ -37,6 +37,10 @@ pub struct Candidate {
     pub connected_on: Option<String>, //when they connected on LinkedIn, yyyy-mm-dd
     pub suggestion: Option<Suggestion>,
     pub existing: Option<String>, //the id of the person already in their people this is, by an email, phone or profile
+    #[serde(default)]
+    pub full_name: bool, //whether the export gave their name as a given and a family name
+    #[serde(default)]
+    pub check_name: bool, //whether their name may not be their full name, such as "Mom" or an emoji, for them to check
 }
 
 //a job the person who exported it had, from LinkedIn's Positions.csv
@@ -116,4 +120,19 @@ pub fn organization_key(name: &str) -> Option<String> {
         words.pop();
     }
     (!words.is_empty()).then(|| words.join(" "))
+}
+
+//whether a character belongs in a name: a letter in any script, an accent written as its own character, a space, or a
+//hyphen, apostrophe, period or comma
+fn in_name(c: char) -> bool {
+    c.is_alphabetic() || c.is_whitespace() || "-'\u{2019}.,".contains(c)
+        || matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
+}
+
+//whether a name someone's saved under is worth the person checking before it's added: one with anything but letters in
+//it, such as an emoji or a number ("Dr. Lulu 🥰 Li", "Mom 2"), or one word the export didn't give as a given and a
+//family name ("Mom", "Jane")
+pub fn check_name(name: &str, full: bool) -> bool {
+    let words = name.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
+    !name.chars().all(in_name) || (!full && words < 2)
 }

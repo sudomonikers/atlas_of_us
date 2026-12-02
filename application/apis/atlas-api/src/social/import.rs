@@ -1,6 +1,5 @@
 //importing contacts: the person uploads an export (LinkedIn's zip or Connections.csv, a vCard file, or Google Contacts'
-//csv), atlas-jobs' social_import job reads it for the people in it and how they likely know each (for a credit, given
-//back if it fails), and the person changes and confirms what it found. Confirming adds each they kept to their people,
+//csv), atlas-jobs' social_import job reads it for the people in it and how they likely know each, and the person changes and confirms what it found. Confirming adds each they kept to their people,
 //draws the link they chose, and records where each works. What it found is kept on the Person until they confirm or
 //discard it. See documentation/architecture/social.md
 use std::collections::HashSet;
@@ -11,7 +10,7 @@ use neo4rs::{Graph, query};
 use serde::{Deserialize, Serialize};
 
 use super::{Card, Failure, Link, Work, add_people, bad_request, draw, internal, record_work};
-use crate::{auth::AuthUser, credits::{refund, spend}, evidence, helpers::jobs::queue, state::AppState};
+use crate::{auth::AuthUser, evidence, helpers::jobs::queue, state::AppState};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -21,8 +20,6 @@ pub fn router() -> Router<AppState> {
         .route("/confirm", post(confirm))
 }
 
-//the import's properties on the Person, which credits are spent and given back by
-const FEATURE: &str = "socialImport";
 //how long an export asked to be read is taken to be on its way. A job that hasn't read it by then has failed
 const READING_MINUTES: i64 = 15;
 const FILE_TYPES: [&str; 4] = ["application/zip", "text/csv", "text/vcard", "text/x-vcard"];
@@ -36,11 +33,9 @@ struct Kept {
     found: Option<String>, //json, once it's read
     reading: bool,
     asked: bool, //whether it was asked for since it was last read
-    charged: bool, //whether a credit was spent on the last ask, and not given back yet
 }
 
-//the import as it's kept on the person. A credit spent on one that couldn't be read goes back here, which covers a job
-//that never ran as well as one that failed
+//the import as it's kept on the person
 async fn kept(graph: &Graph, person_id: &str) -> Result<Kept, Failure> {
     let mut rows = graph.execute(query("
         MATCH (p:Person {id: $personId})
@@ -49,17 +44,11 @@ async fn kept(graph: &Graph, person_id: &str) -> Result<Kept, Failure> {
              coalesce(p.socialImportFailedAt, datetime({year: 1})) AS failed
         RETURN p.socialImportKey AS key, p.socialImportFileName AS file_name, p.socialImport AS found,
                coalesce(asked > read AND asked > failed AND asked > datetime() - duration({minutes: $minutes}), false) AS reading,
-               coalesce(asked > read, false) AS asked,
-               coalesce(p.socialImportCharged, false) AS charged
+               coalesce(asked > read, false) AS asked
     ").param("personId", person_id).param("minutes", READING_MINUTES)).await.map_err(internal)?;
-    let mut kept = rows.next().await.map_err(internal)?
+    rows.next().await.map_err(internal)?
         .ok_or_else(|| (StatusCode::NOT_FOUND, "That person doesn't exist.".to_string()))?
-        .to::<Kept>().map_err(internal)?;
-    if kept.charged && kept.asked && !kept.reading {
-        refund(graph, person_id, FEATURE).await.map_err(internal)?;
-        kept.charged = false;
-    }
-    Ok(kept)
+        .to::<Kept>().map_err(internal)
 }
 
 //someone in the export, by where they are in it
@@ -129,7 +118,7 @@ struct ImportJob<'a> {
     key: &'a str,
 }
 
-//asks for the export the person uploaded to be read, for a credit, in place of any import they hadn't confirmed
+//asks for the export the person uploaded to be read, in place of any import they hadn't confirmed
 async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<ReadRequest>) -> Result<Json<Import>, Failure> {
     let file_name = req.file_name.trim();
     if file_name.is_empty() || file_name.chars().count() > MAX_FILE_NAME_CHARS {
@@ -146,10 +135,9 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
         return Err((StatusCode::CONFLICT, "I'm still reading your last export. Give me a moment.".to_string()));
     }
 
-    spend(&state, &user.person_id, FEATURE).await?;
     state.graph.run(query("
         MATCH (p:Person {id: $personId})
-        SET p.socialImportKey = $key, p.socialImportFileName = $fileName
+        SET p.socialImportKey = $key, p.socialImportFileName = $fileName, p.socialImportAskedAt = datetime()
         REMOVE p.socialImport, p.socialImportAt
     ").param("personId", user.person_id.as_str()).param("key", file.key.as_str()).param("fileName", file_name))
         .await.map_err(internal)?;
@@ -160,15 +148,15 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
         tracing::error!("couldn't queue the contacts import: {e}");
         state.graph.run(query("MATCH (p:Person {id: $personId}) SET p.socialImportFailedAt = datetime()").param("personId", user.person_id.as_str()))
             .await.map_err(internal)?;
-        refund(&state.graph, &user.person_id, FEATURE).await.map_err(internal)?;
     }
     Ok(Json(import(&state.graph, &user.person_id).await?))
 }
 
-//someone in the export they're adding, and how they know them, if they said
+//someone in the export they're adding, by the name they confirmed, and how they know them, if they said
 #[derive(Deserialize)]
 struct Chosen {
     index: usize,
+    name: Option<String>, //the name from the export when it's missing
     #[serde(rename = "type")]
     kind_of: Option<String>,
     kind: Option<String>,
@@ -203,6 +191,10 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
     let mut chosen = Vec::new();
     for c in req.chosen.into_iter().filter(|c| seen.insert(c.index)) {
         let candidate = imported.contacts.get(c.index).ok_or_else(|| bad_request("That isn't one of the people in your export."))?;
+        let name = c.name.as_deref().map(|n| n.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_else(|| candidate.name.clone());
+        if name.is_empty() || name.chars().count() > super::MAX_NAME_CHARS {
+            return Err(bad_request(&format!("Give everyone you're adding a name of {} characters or fewer.", super::MAX_NAME_CHARS)));
+        }
         let link = match (c.kind_of, c.kind) {
             (Some(kind_of), Some(kind)) => {
                 social::relationship(&kind_of, &kind).ok_or_else(|| bad_request("Pick how you know them."))?;
@@ -213,13 +205,13 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
             }
             _ => None,
         };
-        chosen.push((candidate, link));
+        chosen.push((candidate, name, link));
     }
 
     //a card that can't be added as it is, such as one with an unreadable email, is added with what can be
-    let cards: Vec<(Card, Option<String>)> = chosen.iter().map(|(c, _)| {
+    let cards: Vec<(Card, Option<String>)> = chosen.iter().map(|(c, name, _)| {
         let card = Card {
-            name: c.name.chars().take(super::MAX_NAME_CHARS).collect(),
+            name: name.clone(),
             emails: c.emails.iter().filter(|e| social::email_key(e).is_some()).take(super::MAX_HANDLES).cloned().collect(),
             phones: c.phones.iter().take(super::MAX_HANDLES).cloned().collect(),
             linkedin: c.linkedin.as_deref().and_then(social::linkedin_url),
@@ -231,7 +223,7 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
 
     let mut links = Vec::new();
     let mut work = Vec::new();
-    for ((candidate, link), id) in chosen.iter().zip(&ids) {
+    for ((candidate, _, link), id) in chosen.iter().zip(&ids) {
         let Some(id) = id else { continue };
         if let Some((kind_of, kind, closeness)) = link {
             let rel = social::relationship(kind_of, kind).unwrap_or_default();
@@ -259,11 +251,10 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
     Ok(Json(Confirmed { people, relationships, jobs: work.len() }))
 }
 
-//forgets the import and deletes the export. The read it was is over, so the credit spent on it stays spent
+//forgets the import and deletes the export
 async fn done(state: &AppState, person_id: &str, key: &str) -> Result<(), Failure> {
     state.graph.run(query("
         MATCH (p:Person {id: $personId})
-        SET p.socialImportCharged = false
         REMOVE p.socialImport, p.socialImportAt, p.socialImportKey, p.socialImportFileName, p.socialImportAskedAt, p.socialImportFailedAt
     ").param("personId", person_id)).await.map_err(internal)?;
     evidence::delete_files(state, &[key.to_string()]).await;

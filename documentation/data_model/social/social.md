@@ -45,6 +45,8 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
   adds that Person.
 - **A stub is shared until it's claimed.** Anyone with a stub in their people can change its name, emails, phones and
   profile. An account's are its own.
+- **A stub is named by whoever adds it.** Adding a stub, by hand or from an import, gives it the name that person
+  confirmed. Claiming it gives it the account's name.
 - **Links are one per kind.** A person draws at most one FRIEND_OF, one FAMILY_OF and one WORKS_WITH between two people,
   either way round, and drawing another replaces it. Two people can be friends and colleagues at once.
 - **Links stay within their people.** A link's ends are the person who drew it or people in their people, and taking

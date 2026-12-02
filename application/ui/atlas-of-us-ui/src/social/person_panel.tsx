@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { navigate } from '../router';
 import { AtlasError } from '../shared_components/atlas-error';
+import { Select } from '../shared_components/select';
 import {
-  editPerson, KINDS, removeJob, sentence, removePerson, removeRelationship, setJob, setRelationship, TYPE_NAMES,
+  editPerson, LINK_GROUPS, removeJob, sentence, removePerson, removeRelationship, setJob, setRelationship,
   type Contact, type LinkType, type Network,
 } from './api';
 import { styles } from './styles';
@@ -178,17 +179,14 @@ function LinkForm({ network, id, busy, onAdd }: { network: Network; id: string; 
     <div style={{ ...styles.column, padding: '10px 0' }}>
       <div style={styles.row}>
         <span>They're {fromName}</span>
-        <select style={styles.input} value={kind} onChange={(e) => setKind(e.target.value)}>
-          {(Object.keys(KINDS) as LinkType[]).map((type) => (
-            <optgroup key={type} label={TYPE_NAMES[type]}>
-              {KINDS[type].map(([k, label]) => <option key={k} value={`${type}:${k}`}>{label}</option>)}
-            </optgroup>
-          ))}
-        </select>
-        <select style={styles.input} value={closeness} aria-label="Closeness" onChange={(e) => setCloseness(e.target.value)}>
-          <option value="">closeness</option>
-          {[1, 2, 3, 4, 5].map((c) => <option key={c} value={c}>{c} of 5</option>)}
-        </select>
+        <Select value={kind} options={LINK_GROUPS} onChange={setKind} label="How they know each other" />
+        <Select
+          value={closeness}
+          options={[{ value: '', label: 'Closeness' }, ...[1, 2, 3, 4, 5].map((c) => ({ value: String(c), label: `${c} of 5` }))]}
+          onChange={setCloseness}
+          label="Closeness"
+          style={{ minWidth: 130 }}
+        />
         <input style={{ ...styles.input, width: 110 }} value={since} placeholder="since yyyy" onChange={(e) => setSince(e.target.value)} />
       </div>
       <div style={styles.row}>

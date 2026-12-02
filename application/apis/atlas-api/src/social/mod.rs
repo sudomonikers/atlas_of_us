@@ -215,7 +215,8 @@ pub async fn reached(graph: &Graph, keys: &[String]) -> Result<HashMap<String, S
 
 //adds each card to their people and gives back the id of the person it is: `existing` when that's one of their people
 //already, otherwise whoever an email, phone or profile on it reaches, or a new stub. A card that reaches them is left
-//out, with None. What a card adds to a stub goes onto the stub, which keeps its name, and an account keeps what it set
+//out, with None. A stub takes the card's name, as the person confirmed it, and what the card adds to how they're
+//reached. An account keeps what it set
 pub async fn add_people(graph: &Graph, me: &str, cards: &[(Card, Option<String>)], source: &str) -> Result<Vec<Option<String>>, neo4rs::Error> {
     let keys: Vec<Vec<String>> = cards.iter().map(|(c, _)| c.keys()).collect();
     let mut reaches = reached(graph, &keys.concat()).await?;
@@ -262,7 +263,8 @@ pub async fn add_people(graph: &Graph, me: &str, cards: &[(Card, Option<String>)
         graph.run(query("
             MATCH (me:Person {id: $me})
             UNWIND $rows AS row
-            MERGE (p:Person {id: row.id}) ON CREATE SET p.name = row.name, p.createdAt = datetime()
+            MERGE (p:Person {id: row.id}) ON CREATE SET p.createdAt = datetime()
+            SET p.name = CASE WHEN p.username IS NULL THEN row.name ELSE p.name END
             MERGE (me)-[k:HAS_CONTACT]->(p) ON CREATE SET k.addedAt = datetime(), k.source = $source
             SET k.note = coalesce(row.note, k.note), k.updatedAt = datetime()
             WITH p, row WHERE p.username IS NULL

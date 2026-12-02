@@ -25,6 +25,12 @@ export const TYPE_NAMES: Record<LinkType, string> = { friend: 'Friends', family:
 
 export const kindName = (type: LinkType, kind: string) => KINDS[type].find(([k]) => k === kind)?.[1] ?? kind;
 
+//every kind of link, grouped by type, as the options of a Select. Each value is "type:kind"
+export const LINK_GROUPS = (Object.keys(KINDS) as LinkType[]).map((type) => ({
+  label: TYPE_NAMES[type],
+  options: KINDS[type].map(([kind, label]) => ({ value: `${type}:${kind}`, label })),
+}));
+
 export interface Contact {
   id: string;
   name: string;
@@ -108,7 +114,7 @@ export const removeRelationship = (id: string) => request<Network>('DELETE', `/s
 export const setJob = (work: Work) => request<Network>('POST', '/social/jobs', work);
 export const removeJob = (id: string) => request<Network>('DELETE', `/social/jobs/${encodeURIComponent(id)}`);
 
-//importing: the export goes straight to the evidence bucket, Atlas reads it for a credit, and you change and confirm who
+//importing: the export goes straight to the evidence bucket, Atlas reads it, and you change and confirm who
 //it found
 
 export interface Suggestion {
@@ -129,6 +135,7 @@ export interface Candidate {
   connected_on: string | null;
   suggestion: Suggestion | null;
   existing: string | null; //the id of the one of your people this is already
+  check_name: boolean; //whether their name may not be their full name, such as "Mom" or an emoji, for you to check
 }
 
 export interface Position {
@@ -148,6 +155,7 @@ export interface Import {
 
 export interface Chosen {
   index: number;
+  name: string; //as you confirmed it
   type: LinkType | null;
   kind: string | null;
   closeness: number | null;
