@@ -135,6 +135,7 @@ export interface Candidate {
   connected_on: string | null;
   suggestion: Suggestion | null;
   existing: string | null; //the id of the one of your people this is already
+  full_name: boolean; //whether the export gave their name as a given and a family name
   check_name: boolean; //whether their name may not be their full name, such as "Mom" or an emoji, for you to check
 }
 
@@ -168,6 +169,14 @@ export interface Imported {
 }
 
 export const MAX_EXPORT_MB = 20;
+
+//whether a name still needs checking before someone's added under it, as the api checks it: one with anything but
+//letters, spaces and - ' . , in it, such as an emoji or a number, or one word that isn't the export's own given and
+//family name (`full`)
+export const checkName = (name: string, full: boolean) => {
+  const words = name.split(/\s+/).filter((w) => /\p{Alphabetic}/u.test(w)).length;
+  return !/^[\p{Alphabetic}\p{M}\s\-'\u2019.,]*$/u.test(name) || (!full && words < 2);
+};
 
 const contentType = (file: File) => {
   const name = file.name.toLowerCase();

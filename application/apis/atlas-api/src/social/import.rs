@@ -195,6 +195,11 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
         if name.is_empty() || name.chars().count() > super::MAX_NAME_CHARS {
             return Err(bad_request(&format!("Give everyone you're adding a name of {} characters or fewer.", super::MAX_NAME_CHARS)));
         }
+        //someone is added only under a name that reads as their full name. The export's two-part name counts as one
+        //while it's unchanged
+        if social::check_name(&name, candidate.full_name && name == candidate.name) {
+            return Err(bad_request(&format!("Give {name} their full name, in letters, before adding them.")));
+        }
         let link = match (c.kind_of, c.kind) {
             (Some(kind_of), Some(kind)) => {
                 social::relationship(&kind_of, &kind).ok_or_else(|| bad_request("Pick how you know them."))?;

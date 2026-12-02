@@ -4,7 +4,7 @@ import { Checkbox } from '../shared_components/checkbox';
 import { Select } from '../shared_components/select';
 import { FileUpload } from '../shared_components/file_upload';
 import { Thinking } from '../shared_components/thinking';
-import { confirmImport, discardImport, getImport, importContacts, LINK_GROUPS, MAX_EXPORT_MB, TYPE_NAMES, type Candidate, type Import, type Imported, type LinkType } from './api';
+import { checkName, confirmImport, discardImport, getImport, importContacts, LINK_GROUPS, MAX_EXPORT_MB, TYPE_NAMES, type Candidate, type Import, type Imported, type LinkType } from './api';
 import { styles } from './styles';
 
 //how often an export being read is checked on, and for how long before saying it's taking a while
@@ -99,6 +99,13 @@ export function ContactsImport({ onImported }: { onImported: () => void }) {
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+//whether the name someone would be added under still needs checking. The export's own two-part name passes while it's
+//unchanged
+const needsCheck = (c: Candidate, choice: Choice) => {
+  const name = choice.name.trim();
+  return checkName(name, c.full_name && name === c.name);
+};
+
 //whether someone's added, the name they're added under, and the link drawn to them, as "type:kind", or empty for none
 //yet
 interface Choice {
@@ -140,7 +147,7 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
     ['existing', 'Already yours', state.contacts.filter((c) => c.existing).length],
   ];
 
-  const unnamed = chosen.filter((c) => !choices.get(c.index)!.name.trim()).length;
+  const unchecked = chosen.filter((c) => needsCheck(c, choices.get(c.index)!)).length;
   const add = () => {
     setBusy('adding');
     setError(undefined);
@@ -200,11 +207,16 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
           <Thinking label="Adding them to your people" />
         ) : (
           <>
-            <button className="comic-lift" style={styles.primary} disabled={!!busy || unnamed > 0 || (chosen.length === 0 && !positions)} onClick={add}>
+            <button className="comic-lift" style={styles.primary} disabled={!!busy || unchecked > 0 || (chosen.length === 0 && !positions)} onClick={add}>
               Add {count(chosen.length, 'person', 'people')}
             </button>
             <button className="comic-lift" style={styles.secondary} disabled={!!busy} onClick={discard}>Start over</button>
-            {unnamed > 0 && <span style={styles.small}>Give {count(unnamed, 'person', 'people')} you're adding a name first.</span>}
+            {unchecked > 0 && (
+              <span style={styles.small}>
+                Give {count(unchecked, 'person', 'people')} a full name, or untick them, first.{' '}
+                <button style={styles.link} onClick={() => { setFilter('check'); setShown(PAGE); }}>show me</button>
+              </span>
+            )}
           </>
         )}
         {error && <AtlasError message={error} size={36} />}
@@ -224,7 +236,7 @@ function Row({ candidate: c, choice, disabled, onChange }: { candidate: Candidat
       <div style={styles.row}>
         <Checkbox checked={choice.added} onChange={(added) => onChange({ added })} label={choice.name || c.name} disabled={disabled} />
         {c.existing && <span style={styles.tag}>Already in your people</span>}
-        {c.check_name && <span style={styles.tag}>Check their name</span>}
+        {choice.added && needsCheck(c, choice) && <span style={styles.tag}>Check their name</span>}
         {work && <span style={styles.small}>{work}</span>}
         {choice.added && !editing && (
           <button style={styles.link} disabled={disabled} onClick={() => { setEditing(true); setOpened(true); }}>edit name</button>

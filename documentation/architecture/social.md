@@ -28,7 +28,8 @@ replaces what was imported, and everyone who had them in their people now has th
 A stub's name is the one the person who last added it confirmed, and an account's is the one it set. An import flags
 the names that may not be someone's full name for the person to check before they confirm: a name with anything but
 letters, spaces and `- ' . ,` in it, such as an emoji or a number ("Dr. Lulu 🥰 Li", "Mom 2"), and a name of one word
-that the export didn't give as a given and a family name ("Mom", "Jane"). Letters count in any script.
+that the export didn't give as a given and a family name ("Mom", "Jane"). Letters count in any script. Someone is added
+from an import only under a name that passes, so the person gives each flagged one a full name or unticks them.
 
 Phones are matched in +E.164. One written without a country code is taken to be North American when it has the digits
 for it (10, or 11 starting with 1), and otherwise is kept on the card but not matched on.
