@@ -1,10 +1,10 @@
-//One-time codes that show a person has the phone they sign up with. POST /auth/send-code texts a 6-digit code to the
-//number through AWS End User Messaging Notify (infrastructure/sms.tf), and creating the account takes it back. Each
+//One-time codes that show a person has a phone: the one they sign up with (POST /auth/send-code, taken back by creating
+//the account) or the one on the account whose password they're resetting (POST /auth/send-reset-code, taken back by
+//resetting it). The code is 6 digits, texted through AWS End User Messaging Notify (infrastructure/sms.tf). Each
 //number has one PhoneCode at a time, made by the api and replaced by the next one it sends. Without
 //NOTIFY_CONFIGURATION_ID, as when running locally, nothing is texted and the code comes back in the response
 use std::collections::HashMap;
 
-use argon2::password_hash::rand_core::{OsRng, RngCore};
 use aws_sdk_pinpointsmsvoicev2::{error::SdkError, operation::send_notify_text_message::SendNotifyTextMessageError};
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
@@ -38,22 +38,47 @@ pub struct SentCode {
     code: Option<String>, //only when Notify isn't set up, for testing locally
 }
 
+//a code for signing up, to a phone no account has
 pub async fn send_code(
     State(state): State<AppState>,
     Json(body): Json<SendCodePayload>,
 ) -> Result<Json<SentCode>, (StatusCode, String)> {
+    let phone = normalize_phone(&body.phone)?;
+    if has_account(&state, &phone).await? {
+        return Err((StatusCode::CONFLICT, "There's already an account with that phone number.".to_string()));
+    }
+    send(&state, phone).await
+}
+
+//a code for resetting a password, to the phone of an account
+pub async fn send_reset_code(
+    State(state): State<AppState>,
+    Json(body): Json<SendCodePayload>,
+) -> Result<Json<SentCode>, (StatusCode, String)> {
+    let phone = normalize_phone(&body.phone)?;
+    if !has_account(&state, &phone).await? {
+        return Err((StatusCode::NOT_FOUND, "There's no account with that phone number.".to_string()));
+    }
+    send(&state, phone).await
+}
+
+async fn has_account(state: &AppState, phone: &str) -> Result<bool, (StatusCode, String)> {
     let internal = |e: &dyn std::fmt::Display| {
         tracing::error!("{e}");
         (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong on our end. Please try again.".to_string())
     };
-    let phone = normalize_phone(&body.phone)?;
-    let code = format!("{:06}", OsRng.next_u32() % 1_000_000);
+    let mut rows = state.graph.execute(query("MATCH (p:Person {phone: $phone}) RETURN p.id AS id")
+        .param("phone", phone)).await.map_err(|e| internal(&e))?;
+    Ok(rows.next().await.map_err(|e| internal(&e))?.is_some())
+}
 
-    let mut taken = state.graph.execute(query("MATCH (p:Person {phone: $phone}) RETURN p.id AS id").param("phone", phone.as_str()))
-        .await.map_err(|e| internal(&e))?;
-    if taken.next().await.map_err(|e| internal(&e))?.is_some() {
-        return Err((StatusCode::CONFLICT, "There's already an account with that phone number.".to_string()));
-    }
+async fn send(state: &AppState, phone: String) -> Result<Json<SentCode>, (StatusCode, String)> {
+    let internal = |e: &dyn std::fmt::Display| {
+        tracing::error!("{e}");
+        (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong on our end. Please try again.".to_string())
+    };
+    //a v4 uuid's random bits, from the OS's secure generator
+    let code = format!("{:06}", uuid::Uuid::new_v4().as_u128() % 1_000_000);
 
     //a new code replaces the last one, unless the last was sent moments ago or the number has had its day's codes.
     //A day's sends are counted from the first of them
@@ -112,7 +137,8 @@ pub async fn send_code(
 }
 
 //whether the code is the one last sent to the phone, while it's still good. A wrong code counts against it. The
-//PhoneCode is deleted with the account's creation, so a signup that fails for another reason can use it again
+//PhoneCode is deleted once the account is made or the password reset, so one that fails for another reason can use it
+//again
 pub async fn check_code(state: &AppState, phone: &str, code: &str) -> Result<(), (StatusCode, String)> {
     let internal = |e: &dyn std::fmt::Display| {
         tracing::error!("{e}");

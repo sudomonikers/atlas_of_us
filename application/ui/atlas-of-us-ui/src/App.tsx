@@ -21,6 +21,7 @@ const Topics = lazy(() => import('./topics/topics'))
 function Page({ path }: { path: string }) {
   if (path === '/login') return <Auth mode="login" />
   if (path === '/create-account') return <Auth mode="create" />
+  if (path === '/reset-password') return <Auth mode="reset" />
   if (path.startsWith('/u/')) return <Profile username={decodeURIComponent(path.slice(3))} />
   if (path === '/roadmap') return <Roadmap />
   if (path === '/about') return <About />

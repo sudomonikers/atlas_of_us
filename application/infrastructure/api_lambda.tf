@@ -1,12 +1,12 @@
 ### API LAMBDA
 # Terraform creates the function from a placeholder and then ignores its code.
 # Real code ships with apis/atlas-api/deploy.sh.
-# Secrets (NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, JWT_SECRET, STRIPE_SECRET_KEY) are SecureString parameters under
+# Secrets (NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, STRIPE_SECRET_KEY) are SecureString parameters under
 # local.api_ssm_path, created outside terraform. Terraform reads them into the function's env vars, so they are in state (encrypted in S3, see backend.tf) but never in this repo.
 locals {
   api_name     = "atlas-api"
   api_ssm_path = "/atlas-of-us/api"
-  api_secrets  = toset(["NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD", "JWT_SECRET", "STRIPE_SECRET_KEY"])
+  api_secrets  = toset(["NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD", "STRIPE_SECRET_KEY"])
 }
 
 data "aws_ssm_parameter" "api" {
@@ -34,6 +34,9 @@ resource "aws_lambda_function" "api" {
         APP_URL         = "https://${local.website_name}"
         # sms.tf: one-time codes for phone numbers
         NOTIFY_CONFIGURATION_ID = awscc_smsvoice_notify_configuration.codes.notify_configuration_id
+        # cognito.tf: accounts
+        COGNITO_USER_POOL_ID = aws_cognito_user_pool.accounts.id
+        COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.api.id
       },
     )
   }

@@ -64,6 +64,9 @@ export default function Login() {
         {busy ? 'Logging in...' : 'Log in'}
       </button>
       <p className="muted small">
+        Forgot your password? <a href={`${ATLAS}/reset-password`}>Set a new one on atlas-of-us.com</a>.
+      </p>
+      <p className="muted small">
         No account yet? <a href={`${ATLAS}/create-account`}>Make one on atlas-of-us.com</a>.
       </p>
     </form>

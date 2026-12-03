@@ -23,9 +23,9 @@ tower-http = { version = "0.6", features = ["trace", "request-id", "compression-
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
-# Auth
+# Auth: accounts are in a Cognito user pool, and its access tokens are checked against the pool's public keys
 jsonwebtoken = "9"
-argon2 = { version = "0.5", features = ["std"] }
+aws-sdk-cognitoidentityprovider = { version = "1.153.0", default-features = false, features = ["rt-tokio", "legacy-https-client"] }
 
 # AWS: the atlas-jobs queue, the atlas-events bus, and bedrock for the skills gates and embeddings
 aws-config = { version = "1", default-features = false, features = ["legacy-client", "rt-tokio", "credentials-process", "sso"] }

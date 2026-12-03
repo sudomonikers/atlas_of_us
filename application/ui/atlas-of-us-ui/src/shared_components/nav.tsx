@@ -27,7 +27,7 @@ const ATLAS = [
 export function Nav() {
   const path = usePath();
   const session = useSession();
-  const auth = path === '/login' || path === '/create-account';
+  const auth = path === '/login' || path === '/create-account' || path === '/reset-password';
   return (
     <nav style={styles.nav}>
       <div style={styles.group}>

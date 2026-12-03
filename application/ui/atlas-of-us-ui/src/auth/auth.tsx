@@ -4,7 +4,7 @@ import { navigate } from '../router';
 import { DatePicker, type DateMessages } from '../shared_components/date-picker';
 import { Nav } from '../shared_components/nav';
 import { PhoneNumberInput } from '../shared_components/phone-number-input';
-import { createUser, login, sendCode } from './api';
+import { createUser, login, resetPassword, sendCode, sendResetCode } from './api';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Dots } from '../shared_components/thinking';
 
@@ -12,15 +12,18 @@ import { Dots } from '../shared_components/thinking';
  * pages
  * ------------------------------------------------------------------------------------------- */
 
-//the /login and /create-account pages. ?next= is where to go once logged in
-export function Auth({ mode }: { mode: 'login' | 'create' }) {
+//the /login, /create-account and /reset-password pages. ?next= is where to go once logged in
+export function Auth({ mode }: { mode: 'login' | 'create' | 'reset' }) {
   const next = new URLSearchParams(window.location.search).get('next');
   const safeNext = next?.startsWith('/') && !next.startsWith('//') ? next : '/personality'; //never leave the site
   const onAuthenticated = () => navigate(safeNext);
-  const onSwitch = () => navigate(`${mode === 'login' ? '/create-account' : '/login'}${window.location.search}`);
+  const onSwitch = () => navigate(`${mode === 'create' ? '/login' : '/create-account'}${window.location.search}`);
+  const onForgot = () => navigate(`/reset-password${window.location.search}`);
+  const onLogin = () => navigate(`/login${window.location.search}`);
 
+  if (mode === 'reset') return <ResetPassword onAuthenticated={onAuthenticated} onSwitch={onLogin} />;
   return mode === 'login' ? (
-    <Login onAuthenticated={onAuthenticated} onSwitch={onSwitch} />
+    <Login onAuthenticated={onAuthenticated} onSwitch={onSwitch} onForgot={onForgot} />
   ) : (
     <CreateUser onAuthenticated={onAuthenticated} onSwitch={onSwitch} />
   );
@@ -31,7 +34,7 @@ interface PageProps {
   onSwitch: () => void;
 }
 
-function Login({ onAuthenticated, onSwitch }: PageProps) {
+function Login({ onAuthenticated, onSwitch, onForgot }: PageProps & { onForgot: () => void }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const submit = useSubmit(() => login(phone, password).then(onAuthenticated));
@@ -49,6 +52,11 @@ function Login({ onAuthenticated, onSwitch }: PageProps) {
           {submit.busy ? <>Logging in<Dots /></> : 'Log in ▶'}
         </button>
       </form>
+      <p style={styles.switch}>
+        <button style={styles.link} onClick={onForgot}>
+          Forgot your password?
+        </button>
+      </p>
       <p style={styles.switch}>
         New here?{' '}
         <button style={styles.link} onClick={onSwitch}>
@@ -166,6 +174,94 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
       </form>
       <p style={styles.switch}>
         Already have an account?{' '}
+        <button style={styles.link} onClick={onSwitch}>
+          Log in
+        </button>
+      </p>
+    </Page>
+  );
+}
+
+//the code is texted to the account's phone, and the one after it sets the new password and logs them in
+function ResetPassword({ onAuthenticated, onSwitch }: PageProps) {
+  const [phone, setPhone] = useState('');
+  const [sentTo, setSentTo] = useState<string>(); //the phone the last code was texted to
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [texting, setTexting] = useState(false);
+  const mismatch = !passwordsMatch(password, confirm);
+  const awaitingCode = !!phone && sentTo === phone; //changing the number means texting the new one
+
+  const text = async () => {
+    setTexting(true);
+    try {
+      await sendResetCode(phone);
+      setSentTo(phone);
+      setCode('');
+    } finally {
+      setTexting(false);
+    }
+  };
+
+  const submit = useSubmit(async () => {
+    if (!awaitingCode) return text();
+    if (mismatch) throw new Error("Those passwords don't match. One of them is lying.");
+    await resetPassword(phone, code, password);
+    onAuthenticated();
+  });
+
+  return (
+    <Page title="New password" error={submit.error}>
+      <form style={styles.form} onSubmit={submit.run}>
+        <Field label="Phone number" hint="The one you log in with. We'll text it a code" group>
+          {(labelId) => <PhoneNumberInput value={phone} onChange={setPhone} labelId={labelId} />}
+        </Field>
+        {awaitingCode && (
+          <>
+            <Field label="Code from your text" hint="It's good for 10 minutes">
+              <input
+                style={styles.input}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                autoFocus
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <p style={styles.resend}>
+              No text?{' '}
+              <button type="button" style={styles.link} disabled={submit.busy} onClick={(e) => submit.run(e, text)}>
+                Send a new code
+              </button>
+            </p>
+            <div style={styles.row}>
+              <Field label="New password" hint="At least 8 characters">
+                <input style={styles.input} type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+              <Field label="Confirm password" error={mismatch ? "Doesn't match yet" : undefined}>
+                <input style={styles.input} type="password" autoComplete="new-password" required aria-invalid={mismatch} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              </Field>
+            </div>
+          </>
+        )}
+        <button className="comic-lift" style={styles.submit} disabled={submit.busy || (awaitingCode && mismatch)}>
+          {texting ? (
+            <>Texting your code<Dots /></>
+          ) : submit.busy ? (
+            <>Setting your password<Dots /></>
+          ) : awaitingCode ? (
+            'Set password ▶'
+          ) : (
+            'Text me a code ▶'
+          )}
+        </button>
+      </form>
+      <p style={styles.switch}>
+        Remembered it?{' '}
         <button style={styles.link} onClick={onSwitch}>
           Log in
         </button>

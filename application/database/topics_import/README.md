@@ -87,7 +87,7 @@ ESCO runs the same way, with `esco data`.
 | Variable | |
 |---|---|
 | `ATLAS_API_URL` | The api. Defaults to `https://atlas-of-us.com` |
-| `ATLAS_TOKEN` | A login token for the account it asks as: the `x-atlas-token` the ui sends, valid for 24 hours. When it expires mid-run, the run stops, and a rerun with a new token picks up where it left off. The vital import sets each topic's prominence, which takes an admin's token |
+| `ATLAS_TOKEN` | A login token for the account it asks as: the `x-atlas-token` the ui sends (its `atlas.token` in local storage), valid for an hour. When it expires mid-run, the run stops, and a rerun with a new token picks up where it left off. The vital import sets each topic's prominence, which takes an admin's token |
 
 - From ESCO, it asks for two kinds of entry:
   - **Fields of study:** the 128 groups ESCO files its knowledge under, from ISCED-F, such as "philosophy and ethics"

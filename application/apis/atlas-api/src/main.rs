@@ -71,6 +71,13 @@ async fn main() {
         env::var("APP_URL").unwrap_or_else(|_| "http://localhost:5173".to_string()),
     ));
 
+    //accounts live in a Cognito user pool (infrastructure/cognito.tf). The api can't sign anyone in without one
+    let cognito = auth::cognito::Cognito::new(
+        env::var("COGNITO_USER_POOL_ID").expect("COGNITO_USER_POOL_ID is not set"),
+        env::var("COGNITO_CLIENT_ID").expect("COGNITO_CLIENT_ID is not set"),
+        http.clone(),
+    ).await;
+
     //create state every route can grab from
     let state = AppState {
         graph,
@@ -87,6 +94,7 @@ async fn main() {
             client: aws_sdk_pinpointsmsvoicev2::Client::new(&mail_config),
             configuration_id,
         }),
+        cognito,
     };
 
     // build our application 

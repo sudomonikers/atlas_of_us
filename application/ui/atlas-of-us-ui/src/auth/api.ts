@@ -31,10 +31,13 @@ interface SignedIn {
 
 interface AuthResponse extends SignedIn {
   token: string;
+  refresh_token: string;
   expires_at: string;
 }
 
+//the access token sent with every request, which runs out within the hour, and the refresh token that gets the next one
 const TOKEN_KEY = 'atlas.token';
+const REFRESH_KEY = 'atlas.refresh';
 const TOKEN_HEADER = 'X-Atlas-Token';
 
 async function sha256(text: string) {
@@ -50,9 +53,22 @@ const TIMEOUT_MS = 15_000;
 //calls the api with the stored token, if any. Failures throw with the api's message.
 //A GET, PUT, PATCH or DELETE that gets no response at all, or none within TIMEOUT_MS, is sent once more: a browser
 //waking from sleep, back from another app, or idle for a while can send the first request down a connection that died
-//while it was away. They're safe to repeat, and POSTs never are
+//while it was away. They're safe to repeat, and POSTs never are.
+//A request refused with a 401 because its token ran out is sent again with the next one, from refresh
 export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
+  let res = await send(method, path, body, token);
+  if (res.status === 401 && token) {
+    const next = await refresh();
+    if (next) res = await send(method, path, body, next);
+  }
+  //the api's 4xx messages are written for users. Anything else could be a raw error, so it's never shown
+  if (res.status >= 500) throw new Error("Something broke on my end, not yours. Try again?");
+  if (!res.ok) throw new Error((await res.text()) || 'Something went sideways. Try again?');
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+async function send(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, token: string | null) {
   const payload = body === undefined ? '' : JSON.stringify(body);
   const init: RequestInit = {
     method,
@@ -63,24 +79,47 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DEL
     },
     body: body === undefined ? undefined : payload,
   };
-  const send = () => fetch(`/api${path}`, method === 'POST' ? init : { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  const res = await send()
+  const attempt = () => fetch(`/api${path}`, method === 'POST' ? init : { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return attempt()
     .catch((e) => {
       if (method === 'POST') throw e;
-      return new Promise((resolve) => setTimeout(resolve, RETRY_MS)).then(send);
+      return new Promise((resolve) => setTimeout(resolve, RETRY_MS)).then(attempt);
     })
     .catch(() => {
       throw new Error("I can't reach my server. Give it a moment and try again.");
     });
-  //the api's 4xx messages are written for users. Anything else could be a raw error, so it's never shown
-  if (res.status >= 500) throw new Error("Something broke on my end, not yours. Try again?");
-  if (!res.ok) throw new Error((await res.text()) || 'Something went sideways. Try again?');
-  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+//gets the next access token with the refresh token, once however many requests ask at the same time. A refresh token
+//that's been revoked or has run out logs them out, and gives back null
+let refreshing: Promise<string | null> | undefined;
+function refresh() {
+  refreshing ??= (async () => {
+    const refresh_token = localStorage.getItem(REFRESH_KEY);
+    if (!refresh_token) return signedOut();
+    const res = await send('POST', '/auth/refresh', { refresh_token }, null).catch(() => undefined);
+    if (!res) return null; //unreachable, so they stay logged in and the request fails as it is
+    if (!res.ok) return signedOut();
+    const { token } = (await res.json()) as { token: string };
+    localStorage.setItem(TOKEN_KEY, token);
+    return token;
+  })().finally(() => {
+    refreshing = undefined;
+  });
+  return refreshing;
+}
+
+function signedOut() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+  setSession({ status: 'anonymous' });
+  return null;
 }
 
 const authenticate = async (path: string, body: unknown) => {
-  const { token, person, config } = await request<AuthResponse>('POST', path, body);
+  const { token, refresh_token, person, config } = await request<AuthResponse>('POST', path, body);
   localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(REFRESH_KEY, refresh_token);
   setSession({ status: 'authenticated', person, config });
   return person;
 };
@@ -91,6 +130,13 @@ export const login = (phone: string, password: string) => authenticate('/auth/lo
 export const sendCode = (phone: string) => request<{ expires_at: string }>('POST', '/auth/send-code', { phone });
 
 export const createUser = (person: NewPerson) => authenticate('/auth/create-user', person);
+
+//texts a one-time code to the phone of the account whose password they've forgotten. It's good until expires_at
+export const sendResetCode = (phone: string) => request<{ expires_at: string }>('POST', '/auth/send-reset-code', { phone });
+
+//sets a new password with the code from sendResetCode, logs them out everywhere else, and logs them in here
+export const resetPassword = (phone: string, code: string, password: string) =>
+  authenticate('/auth/reset-password', { phone, code, password });
 
 //opts the profile in or out of being seen by anyone. Private by default
 export const setPublic = async (on: boolean) => {
@@ -106,10 +152,11 @@ export const setConfig = async (changes: Partial<Config>) => {
   if (session.status === 'authenticated') setSession({ ...session, config });
 };
 
+//ends this session on the api and forgets its tokens. They're forgotten even when the api can't be reached
 export const logout = async () => {
-  await request('POST', '/auth/logout').catch(() => {}); //stateless on the api, so dropping the token is what matters
-  localStorage.removeItem(TOKEN_KEY);
-  setSession({ status: 'anonymous' });
+  const refresh_token = localStorage.getItem(REFRESH_KEY);
+  if (refresh_token) await request('POST', '/auth/logout', { refresh_token }).catch(() => {});
+  signedOut();
 };
 
 /* ---------------------------------------------------------------------------------------------
@@ -126,14 +173,11 @@ function setSession(next: Session) {
   listeners.forEach((listener) => listener());
 }
 
-//a stored token is checked once when the app loads; an expired or invalid one is thrown away
+//a stored token is checked once when the app loads, refreshed if it's run out; one that can't be is thrown away
 if (session.status === 'checking') {
   request<SignedIn>('GET', '/auth/me')
     .then((me) => setSession({ status: 'authenticated', ...me }))
-    .catch(() => {
-      localStorage.removeItem(TOKEN_KEY);
-      setSession({ status: 'anonymous' });
-    });
+    .catch(() => signedOut());
 }
 
 const subscribe = (listener: () => void) => {

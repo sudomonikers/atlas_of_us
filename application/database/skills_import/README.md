@@ -34,7 +34,7 @@ cargo run --release -- data
 | Variable | |
 |---|---|
 | `ATLAS_API_URL` | The api. Defaults to `https://atlas-of-us.com` |
-| `ATLAS_TOKEN` | A login token for the account it asks as: the `x-atlas-token` the ui sends, valid for 24 hours. When it expires mid-run, the run stops, and a rerun with a new token picks up where it left off |
+| `ATLAS_TOKEN` | A login token for the account it asks as: the `x-atlas-token` the ui sends (its `atlas.token` in local storage), valid for an hour. When it expires mid-run, the run stops, and a rerun with a new token picks up where it left off |
 
 - Only ESCO's "skill/competence" entries are asked for. Its "knowledge" entries belong to the Topics sub-graph, and
   `../topics_import/` asks for them.
