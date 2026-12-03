@@ -36,6 +36,17 @@ anything. Each Stripe checkout they start is a Checkout, with `settledAt` once w
 (andrew)-[:CHECKED_OUT]->(:Checkout {id: "cs_test_a1B2c3", kind: "pack", settledAt: datetime()})
 ```
 
+A person signs up with a one-time code texted to their phone. The code is on a PhoneCode for the number, which stands on
+its own and is deleted when the account is made. Each number has one, holding the last code sent to it.
+
+| Label | Key properties | What it is |
+|---|---|---|
+| PhoneCode | `phone` (unique, +E.164), `code`, `expiresAt`, `tries` (wrong codes entered), `sentAt`, `dayStart`, `sendsToday` | The code that shows a person has the phone they're signing up with |
+
+```cypher
+(:PhoneCode {phone: "+15555550123", code: "482913", expiresAt: datetime() + duration({minutes: 10}), tries: 0})
+```
+
 ### Personality Graph
 We model a person's personality with the Big Five: Openness, Conscientiousness, Extraversion, Agreeableness and
 Neuroticism, each split into six facets as defined by the IPIP-NEO. There is one static node per facet, and a person's

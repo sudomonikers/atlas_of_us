@@ -51,7 +51,7 @@ async fn main() {
         env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "neo".to_string())
     ).unwrap();
 
-    //mail lives in us-east-1 (SES receiving, the mail bucket) wherever the api runs
+    //mail and text messages live in us-east-1 (SES receiving, the mail bucket, Notify) wherever the api runs
     let mail_config = aws_config::defaults(aws_config::BehaviorVersion::latest())
         .region(aws_config::Region::new("us-east-1"))
         .load()
@@ -82,6 +82,11 @@ async fn main() {
         evidence_bucket: env::var("EVIDENCE_BUCKET").ok(),
         http,
         stripe,
+        //Notify is set up in us-east-1, with mail (infrastructure/sms.tf)
+        notify: env::var("NOTIFY_CONFIGURATION_ID").ok().map(|configuration_id| auth::phone_code::Notify {
+            client: aws_sdk_pinpointsmsvoicev2::Client::new(&mail_config),
+            configuration_id,
+        }),
     };
 
     // build our application 

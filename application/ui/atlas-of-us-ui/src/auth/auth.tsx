@@ -1,10 +1,10 @@
-import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { navigate } from '../router';
 import { DatePicker, type DateMessages } from '../shared_components/date-picker';
 import { Nav } from '../shared_components/nav';
 import { PhoneNumberInput } from '../shared_components/phone-number-input';
-import { createUser, login } from './api';
+import { createUser, login, sendCode } from './api';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Dots } from '../shared_components/thinking';
 
@@ -62,13 +62,30 @@ function Login({ onAuthenticated, onSwitch }: PageProps) {
 function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
   const [form, setForm] = useState({ first_name: '', last_name: '', username: '', email: '', birthday: '', password: '', confirm: '' });
   const [phone, setPhone] = useState('');
+  const [sentTo, setSentTo] = useState<string>(); //the phone the last code was texted to
+  const [code, setCode] = useState('');
+  const [texting, setTexting] = useState(false);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const mismatch = !passwordsMatch(form.password, form.confirm);
+  const awaitingCode = !!phone && sentTo === phone; //changing the number means texting the new one
 
+  const text = async () => {
+    setTexting(true);
+    try {
+      await sendCode(phone);
+      setSentTo(phone);
+      setCode('');
+    } finally {
+      setTexting(false);
+    }
+  };
+
+  //the first submit texts them a code, and the one after it creates the account
   const submit = useSubmit(async () => {
     if (mismatch) throw new Error("Those passwords don't match. One of them is lying.");
+    if (!awaitingCode) return text();
     const { first_name, last_name, username, email, birthday, password } = form;
-    await createUser({ first_name, last_name, username, phone, email, birthday, password });
+    await createUser({ first_name, last_name, username, phone, code, email, birthday, password });
     onAuthenticated();
   });
 
@@ -86,7 +103,7 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
         <Field label="Username" hint={`Your profile will be at /u/${form.username.toLowerCase() || '…'}`}>
           <input style={styles.input} autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9_\-]+" value={form.username} onChange={set('username')} />
         </Field>
-        <Field label="Phone number" hint="You'll log in with this" group>
+        <Field label="Phone number" hint="You'll log in with this. We'll text it a code to check it's yours" group>
           {(labelId) => <PhoneNumberInput value={phone} onChange={setPhone} labelId={labelId} />}
         </Field>
         <Field label="Email">
@@ -112,8 +129,39 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
             <input style={styles.input} type="password" autoComplete="new-password" required aria-invalid={mismatch} value={form.confirm} onChange={set('confirm')} />
           </Field>
         </div>
+        {awaitingCode && (
+          <Field label="Code from your text" hint="It's good for 10 minutes">
+            <input
+              style={styles.input}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              autoFocus
+              pattern="[0-9]{6}"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            />
+          </Field>
+        )}
+        {awaitingCode && (
+          <p style={styles.resend}>
+            No text?{' '}
+            <button type="button" style={styles.link} disabled={submit.busy} onClick={(e) => submit.run(e, text)}>
+              Send a new code
+            </button>
+          </p>
+        )}
         <button className="comic-lift" style={styles.submit} disabled={submit.busy || mismatch}>
-          {submit.busy ? <>Creating your account<Dots /></> : 'Create account ▶'}
+          {texting ? (
+            <>Texting your code<Dots /></>
+          ) : submit.busy ? (
+            <>Creating your account<Dots /></>
+          ) : awaitingCode ? (
+            'Create account ▶'
+          ) : (
+            'Text me a code ▶'
+          )}
         </button>
       </form>
       <p style={styles.switch}>
@@ -131,19 +179,20 @@ function passwordsMatch(password: string, confirm: string) {
   return !confirm || password === confirm;
 }
 
-//runs a form submission, tracking whether it's in flight and the error message if it fails
+//runs a form submission, or another action given to run, tracking whether it's in flight and the error message if it fails
 function useSubmit(action: () => Promise<unknown>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const run = async (e: FormEvent) => {
+  const run = async (e: FormEvent | MouseEvent, act = action) => {
     e.preventDefault();
     setBusy(true);
     setError(undefined);
     try {
-      await action();
+      await act();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-      setBusy(false); //only on failure; on success this page unmounts
+    } finally {
+      setBusy(false);
     }
   };
   return { busy, error, run };
@@ -279,6 +328,10 @@ const styles: Record<string, CSSProperties> = {
     fontFamily: comic,
     fontSize: 26,
     letterSpacing: 1.5,
+  },
+  resend: {
+    marginTop: -8,
+    fontSize: 16,
   },
   switch: {
     marginTop: 16,
