@@ -227,24 +227,6 @@ resource "aws_iam_role_policy_attachment" "mcp_edge_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# the old /mcp viewer-request function, kept for one apply so the distribution moves to the Lambda@Edge function
-# before this is deleted (CloudFront won't delete a function a distribution still uses). Remove it after that apply
-resource "aws_cloudfront_function" "mcp_auth" {
-  name    = "atlas-of-us-mcp-auth"
-  runtime = "cloudfront-js-2.0"
-  publish = true
-  code    = <<-EOT
-    function handler(event) {
-      var request = event.request;
-      var auth = request.headers['authorization'];
-      if (auth && auth.value.indexOf('Bearer ') === 0) {
-        request.headers['x-atlas-token'] = { value: auth.value.substring(7).trim() };
-      }
-      return request;
-    }
-  EOT
-}
-
 resource "aws_cloudfront_distribution" "cdn" {
   depends_on          = [aws_acm_certificate_validation.cert]
   enabled             = true
