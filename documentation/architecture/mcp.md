@@ -13,6 +13,7 @@ The decision and the products that follow are in `ADRs/agent_and_company_access.
 | The MCP server | `application/apis/atlas-api/src/mcp/` | A module of the api that serves the MCP tools at `/mcp` |
 | API keys | `application/apis/atlas-api/src/auth/` | Keys a person makes for their agents, and the check that turns a key into the person |
 | The CDN | `application/infrastructure/website_hosting.tf` | Sends `/mcp` to the api with the caller's credential kept |
+| The edge function | `application/infrastructure/website_hosting.tf` | Lambda@Edge on `/mcp` that readies each request for CloudFront to sign |
 | The firewall | `application/infrastructure/waf.tf` | Rate limits on `/mcp` |
 | The keys page | `application/ui/atlas-of-us-ui/src/credits/` | Where a person makes, names and revokes their keys, and copies the setup for their agent |
 
@@ -20,13 +21,15 @@ The decision and the products that follow are in `ADRs/agent_and_company_access.
 
 ```
 agent ──HTTPS, Authorization: Bearer──▶  WAF + CloudFront  ──SigV4, credential in x-atlas-token──▶  atlas-api /mcp
-                                         (/mcp behavior moves                                        checks the credential,
-                                          the bearer credential)                                     runs the tool's read
+                                         (edge function hashes                                       checks the credential,
+                                          the body, moves the bearer)                                runs the tool's read
 ```
 
 1. **The agent sends its credential as a bearer token,** the way MCP clients do.
-2. **CloudFront's `/mcp` behavior moves it into `x-atlas-token`,** since CloudFront signs its own requests to the api in
-   `Authorization`. The WAF's rate limits apply on the way in.
+2. **The edge function on CloudFront's `/mcp` behavior readies the request to be signed.** CloudFront signs its
+   requests to the api in `Authorization`, and the signature covers the body by its SHA-256. The function moves the
+   bearer into `x-atlas-token` and adds the body's hash, which the web app sends itself. The WAF's rate limits apply on
+   the way in.
 3. **The api finds who's calling.** An API key resolves to the Person who made it; a Cognito access token resolves the
    way it does for the UIs. Each call records which of the two it was.
 4. **The api checks they're subscribed,** the same way credits do, so a subscription that renewed counts and one that

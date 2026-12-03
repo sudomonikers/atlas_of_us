@@ -159,8 +159,76 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   EOT
 }
 
-# agents send their API key or Cognito token as `Authorization: Bearer`, and CloudFront signs its requests to the
-# api in Authorization (origin access control). This moves the caller's bearer into x-atlas-token, where the api reads it
+# the /mcp behavior's origin request. CloudFront signs its requests to the api in
+# Authorization with origin access control, and the signature needs the body's SHA-256 in x-amz-content-sha256, which
+# the web app sends itself and MCP clients don't. This adds it, and moves the agent's `Authorization: Bearer` into
+# x-atlas-token, where the api reads it. Lambda@Edge runs from us-east-1, and CloudFront needs a published version
+data "archive_file" "mcp_edge" {
+  type        = "zip"
+  output_path = "${path.module}/.build/mcp_origin_request.zip"
+
+  source {
+    filename = "mcp_origin_request.js"
+    content  = <<-EOT
+      const crypto = require('crypto');
+
+      exports.handler = async (event) => {
+        const request = event.Records[0].cf.request;
+
+        const auth = request.headers['authorization'];
+        if (auth && auth[0].value.startsWith('Bearer ')) {
+          request.headers['x-atlas-token'] = [{ key: 'x-atlas-token', value: auth[0].value.slice(7).trim() }];
+        }
+
+        // CloudFront hands over at most 1 MB of the body. MCP requests are far smaller
+        if (request.body && request.body.inputTruncated) {
+          return { status: '413', statusDescription: 'Payload Too Large', body: 'That request is too large.' };
+        }
+        const data = request.body && request.body.data ? request.body.data : '';
+        const body = Buffer.from(data, request.body && request.body.encoding === 'base64' ? 'base64' : 'utf8');
+        request.headers['x-amz-content-sha256'] = [
+          { key: 'x-amz-content-sha256', value: crypto.createHash('sha256').update(body).digest('hex') },
+        ];
+        return request;
+      };
+    EOT
+  }
+}
+
+resource "aws_lambda_function" "mcp_edge" {
+  provider         = aws.us_east_1
+  function_name    = "atlas-of-us-mcp-origin-request"
+  role             = aws_iam_role.mcp_edge.arn
+  runtime          = "nodejs20.x"
+  handler          = "mcp_origin_request.handler"
+  filename         = data.archive_file.mcp_edge.output_path
+  source_code_hash = data.archive_file.mcp_edge.output_base64sha256
+  memory_size      = 128
+  timeout          = 5
+  publish          = true
+}
+
+resource "aws_iam_role" "mcp_edge" {
+  name = "atlas-of-us-mcp-origin-request"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = ["lambda.amazonaws.com", "edgelambda.amazonaws.com"] }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+# logs go to /aws/lambda/us-east-1.atlas-of-us-mcp-origin-request in the region of the edge that ran it
+resource "aws_iam_role_policy_attachment" "mcp_edge_logs" {
+  role       = aws_iam_role.mcp_edge.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# the old /mcp viewer-request function, kept for one apply so the distribution moves to the Lambda@Edge function
+# before this is deleted (CloudFront won't delete a function a distribution still uses). Remove it after that apply
 resource "aws_cloudfront_function" "mcp_auth" {
   name    = "atlas-of-us-mcp-auth"
   runtime = "cloudfront-js-2.0"
@@ -256,9 +324,10 @@ resource "aws_cloudfront_distribution" "cdn" {
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
 
-    function_association {
-      event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.mcp_auth.arn
+    lambda_function_association {
+      event_type   = "origin-request"
+      lambda_arn   = aws_lambda_function.mcp_edge.qualified_arn
+      include_body = true
     }
   }
 

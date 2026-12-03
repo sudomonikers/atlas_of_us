@@ -45,9 +45,11 @@ A person connects their own agents to their own data, and the agents read it.
 - **Two credentials on `/mcp`.** A caller presents an API key (`atlas_sk_...`) or a Cognito access token. Both resolve to
   the same `person_id`, and each call records which one it was. API keys open `/mcp` alone; the app's routes take
   Cognito tokens.
-- **The bearer token reaches the api through CloudFront.** CloudFront signs its requests to the api's function URL in
-  `Authorization`, so the `/mcp` behavior moves the caller's bearer token into `x-atlas-token`, the header the app's
-  token travels in. The WAF rate-limits `/mcp`.
+- **Requests reach the api through CloudFront.** CloudFront signs its requests to the api's function URL in
+  `Authorization`, and the signature covers the body by its SHA-256 in `x-amz-content-sha256`. The web app sends that
+  hash itself; MCP clients send a plain bearer token. A Lambda@Edge function on the `/mcp` behavior's origin request
+  adds the hash and moves the caller's bearer token into `x-atlas-token`, the header the app's token travels in. The
+  WAF rate-limits `/mcp`.
 - **Agents connect with a key first:** Claude Code, Cursor and the SDKs take a bearer header. The Claude.ai and ChatGPT
   connectors come next, through OAuth with a client registered for each in the Cognito pool and Cognito's managed
   login. Both connectors accept a pre-registered client.
