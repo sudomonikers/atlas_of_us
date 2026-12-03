@@ -5,7 +5,7 @@
 //public. See documentation/architecture/social.md
 use std::collections::HashMap;
 
-use atlas_shared::social::{self, TYPES};
+use atlas_shared::social::{self, KINDS};
 use axum::{Json, Router, extract::{Path, State}, http::StatusCode, routing::{delete, get, patch, post}};
 use neo4rs::{Graph, query};
 use serde::{Deserialize, Serialize};
@@ -59,15 +59,13 @@ struct Contact {
     username: Option<String>, //their Atlas profile, when they have a public one
 }
 
-//a link they drew between two of their people, or them and one
+//a link they drew between two of their people, or them and one. It goes both ways, so which is `from` doesn't matter
 #[derive(Serialize, Deserialize)]
 struct Relationship {
     id: String,
     from: String,
     to: String,
-    #[serde(rename = "type")]
-    kind_of: String, //friend, family or work
-    kind: String, //what `to` is to `from`
+    kind: String, //partner, family, friend, acquaintance or colleague
     closeness: Option<i64>, //1 to 5
     since: Option<String>, //yyyy, yyyy-mm or yyyy-mm-dd
     note: Option<String>,
@@ -95,9 +93,9 @@ pub struct Network {
 
 async fn network(graph: &Graph, me: &str) -> Result<Network, Failure> {
     //each kind of link is its own relationship, read on its `by` index
-    let relationships = TYPES.iter().map(|(kind_of, rel, _)| format!("
+    let relationships = KINDS.iter().map(|(kind, rel)| format!("
         COLLECT {{ MATCH (a:Person)-[r:{rel} {{by: $me}}]->(b:Person)
-                   RETURN {{id: r.id, from: a.id, to: b.id, type: '{kind_of}', kind: r.kind, closeness: r.closeness, since: r.since, note: r.note}} }}
+                   RETURN {{id: r.id, from: a.id, to: b.id, kind: '{kind}', closeness: r.closeness, since: r.since, note: r.note}} }}
     ")).collect::<Vec<_>>().join(" + ");
     let mut rows = graph.execute(query(&format!("
         MATCH (me:Person {{id: $me}})
@@ -324,17 +322,17 @@ async fn edit_person(State(state): State<AppState>, user: AuthUser, Path(id): Pa
 
 //takes them out of their people, with every link they drew to them
 async fn remove_person(State(state): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Network>, Failure> {
-    let mut rows = state.graph.execute(query("
-        MATCH (:Person {id: $me})-[k:HAS_CONTACT]->(p:Person {id: $id})
+    let mut rows = state.graph.execute(query(&format!("
+        MATCH (:Person {{id: $me}})-[k:HAS_CONTACT]->(p:Person {{id: $id}})
         DELETE k
         WITH p
-        CALL {
+        CALL {{
             WITH p
-            MATCH (p)-[r:FRIEND_OF|FAMILY_OF|WORKS_WITH|WORKED_AT]-() WHERE r.by = $me
+            MATCH (p)-[r:{}|WORKED_AT]-() WHERE r.by = $me
             DELETE r
-        }
+        }}
         RETURN p.id AS id
-    ").param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
+    ", social::relationships())).param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
     if rows.next().await.map_err(internal)?.is_none() {
         return Err((StatusCode::NOT_FOUND, "They aren't in your people.".to_string()));
     }
@@ -363,9 +361,7 @@ fn date_ok(date: &str) -> bool {
 pub struct Link {
     pub from: String,
     pub to: String,
-    #[serde(rename = "type")]
-    pub kind_of: String,
-    pub kind: String,
+    pub kind: String, //partner, family, friend, acquaintance or colleague
     pub closeness: Option<i64>,
     pub since: Option<String>,
     pub note: Option<String>,
@@ -373,7 +369,7 @@ pub struct Link {
 
 impl Link {
     fn checked(mut self) -> Result<(Link, &'static str), Failure> {
-        let rel = social::relationship(&self.kind_of, &self.kind).ok_or_else(|| bad_request("Pick how they know each other."))?;
+        let rel = social::relationship(&self.kind).ok_or_else(|| bad_request("Pick how they know each other."))?;
         if self.from == self.to {
             return Err(bad_request("Pick two different people."));
         }
@@ -392,13 +388,13 @@ impl Link {
     }
 }
 
-//draws the links, each one a person has drawn of its kind between two people, in place of any they drew before
+//draws the links, each one a person has drawn of its kind between two people, either way round, in place of any they
+//drew before
 pub async fn draw(graph: &Graph, me: &str, links: &[(Link, &str)], source: &str) -> Result<(), neo4rs::Error> {
-    for (_, rel, _) in TYPES {
+    for (_, rel) in KINDS {
         let rows: Vec<neo4rs::BoltType> = links.iter().filter(|(_, r)| *r == rel).map(|(l, _)| neo4rs::BoltType::from(HashMap::from([
             ("from", neo4rs::BoltType::from(l.from.as_str())),
             ("to", l.to.as_str().into()),
-            ("kind", l.kind.as_str().into()),
             ("closeness", l.closeness.into()),
             ("since", l.since.clone().into()),
             ("note", l.note.clone().into()),
@@ -410,7 +406,7 @@ pub async fn draw(graph: &Graph, me: &str, links: &[(Link, &str)], source: &str)
                 OPTIONAL MATCH (a)-[old:{rel} {{by: $me}}]-(b)
                 WITH a, b, row, collect(old) AS olds, head(collect(old.id)) AS kept
                 FOREACH (o IN olds | DELETE o)
-                CREATE (a)-[:{rel} {{id: coalesce(kept, randomUUID()), by: $me, kind: row.kind, closeness: row.closeness,
+                CREATE (a)-[:{rel} {{id: coalesce(kept, randomUUID()), by: $me, closeness: row.closeness,
                                     since: row.since, note: row.note, source: $source, updatedAt: datetime()}}]->(b)
             ")).param("me", me).param("rows", chunk.to_vec()).param("source", source)).await?;
         }
@@ -428,11 +424,11 @@ async fn set_relationship(State(state): State<AppState>, user: AuthUser, Json(li
 }
 
 async fn remove_relationship(State(state): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Network>, Failure> {
-    let mut rows = state.graph.execute(query("
-        MATCH ()-[r:FRIEND_OF|FAMILY_OF|WORKS_WITH {id: $id}]->() WHERE r.by = $me
+    let mut rows = state.graph.execute(query(&format!("
+        MATCH ()-[r:{} {{id: $id}}]->() WHERE r.by = $me
         DELETE r
         RETURN count(*) AS removed
-    ").param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
+    ", social::relationships())).param("me", user.person_id.as_str()).param("id", id.as_str())).await.map_err(internal)?;
     if rows.next().await.map_err(internal)?.and_then(|r| r.get::<i64>("removed").ok()).unwrap_or(0) == 0 {
         return Err((StatusCode::NOT_FOUND, "That link isn't one of yours.".to_string()));
     }

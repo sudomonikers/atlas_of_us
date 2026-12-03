@@ -1,7 +1,7 @@
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { comic, gunmetal } from '../shared_components/palette';
-import { TYPE_NAMES, type LinkType, type Network } from './api';
+import { KINDS, type LinkKind, type Network } from './api';
 
 // Your people as one picture: you in the middle, the people you've drawn links to around you, and the links between
 // them, colored by how they know each other. People you haven't sorted yet hang off you in grey, and where people work
@@ -9,13 +9,16 @@ import { TYPE_NAMES, type LinkType, type Network } from './api';
 // pinch to zoom, and click someone to pick them.
 
 //the canvas can't read css variables, so these are App.css's
-const COLOR: Record<LinkType | 'job' | 'unsorted', string> = { friend: '#2f9a5a', family: '#ad2831', work: '#6a8eae', job: '#393d3f', unsorted: '#b9b9b9' };
+const COLOR: Record<LinkKind | 'job' | 'unsorted', string> = {
+  partner: '#ad2831', family: '#d0782a', friend: '#2f9a5a', acquaintance: '#93c5a0', colleague: '#6a8eae', job: '#393d3f', unsorted: '#b9b9b9',
+};
 const INK = '#393d3f';
+const BROWN_RED = '#ad2831';
 const IVORY = '#fffce8';
 const CINNAMON = '#a77464';
 const PALE_BLUE = '#cfdeec';
 
-type Kind = LinkType | 'job' | 'unsorted';
+type Kind = LinkKind | 'job' | 'unsorted';
 
 interface Node extends SimulationNodeDatum {
   id: string;
@@ -39,7 +42,7 @@ const placed = new Map<string, { x: number; y: number }>();
 
 export function NetworkGraph({ network, selected, onSelect }: NetworkGraphProps) {
   const [shown, setShown] = useState<Record<Kind, boolean>>(() => ({
-    friend: true, family: true, work: true, job: false, unsorted: network.people.length <= 400,
+    partner: true, family: true, friend: true, acquaintance: true, colleague: true, job: false, unsorted: network.people.length <= 400,
   }));
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ x: 0, y: 0, k: 1 }); //the canvas's center in graph space, and the zoom
@@ -56,8 +59,8 @@ export function NetworkGraph({ network, selected, onSelect }: NetworkGraphProps)
     const linked = new Set<string>([network.me]);
     const edges: Edge[] = [];
     for (const r of network.relationships) {
-      if (!shown[r.type]) continue;
-      edges.push({ source: r.from, target: r.to, kind: r.type, width: 1.5 + (r.closeness ?? 2) * 0.7 });
+      if (!shown[r.kind]) continue;
+      edges.push({ source: r.from, target: r.to, kind: r.kind, width: 1.5 + (r.closeness ?? 2) * 0.7 });
       linked.add(r.from).add(r.to);
     }
     const organizations = new Map<string, string>();
@@ -146,7 +149,7 @@ export function NetworkGraph({ network, selected, onSelect }: NetworkGraphProps)
         const lit = !selected || n.id === selected || near.has(n.id);
         ctx.globalAlpha = lit ? 1 : 0.25;
         ctx.fillStyle = n.shape === 'me' ? CINNAMON : n.shape === 'organization' ? PALE_BLUE : IVORY;
-        ctx.strokeStyle = n.id === selected ? COLOR.family : INK;
+        ctx.strokeStyle = n.id === selected ? BROWN_RED : INK;
         ctx.lineWidth = (n.id === selected ? 4 : 2.5) / Math.sqrt(k);
         ctx.beginPath();
         if (n.shape === 'organization') ctx.rect((n.x ?? 0) - r, (n.y ?? 0) - r, r * 2, r * 2);
@@ -267,14 +270,16 @@ export function NetworkGraph({ network, selected, onSelect }: NetworkGraphProps)
     };
   }, []);
 
-  const counts: Record<Kind, number> = {
-    friend: network.relationships.filter((r) => r.type === 'friend').length,
-    family: network.relationships.filter((r) => r.type === 'family').length,
-    work: network.relationships.filter((r) => r.type === 'work').length,
+  const counts = {
+    ...Object.fromEntries(KINDS.map(({ kind }) => [kind, network.relationships.filter((r) => r.kind === kind).length])),
     job: network.jobs.length,
     unsorted: network.people.length - new Set(network.relationships.flatMap((r) => [r.from, r.to]).filter((id) => id !== network.me)).size,
-  };
-  const legend: [Kind, string][] = [...(Object.entries(TYPE_NAMES) as [LinkType, string][]), ['job', 'Where they work'], ['unsorted', 'Not sorted yet']];
+  } as Record<Kind, number>;
+  const legend: [Kind, string][] = [
+    ...KINDS.map(({ kind, plural }): [Kind, string] => [kind, plural[0].toUpperCase() + plural.slice(1)]),
+    ['job', 'Where they work'],
+    ['unsorted', 'Not sorted yet'],
+  ];
 
   return (
     <div style={styles.wrap}>

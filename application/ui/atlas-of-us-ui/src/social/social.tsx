@@ -138,7 +138,7 @@ function PeopleList({ network, readOnly, selected, onSelect, onChange }: { netwo
             return (
               <li key={p.id} style={{ ...styles.person, ...(p.id === selected ? styles.picked : {}) }}>
                 <button style={shared.link} onClick={() => onSelect(p.id)}>{p.name}</button>{' '}
-                <span style={shared.small}>{mine.length ? mine.map((r) => sentence(r, names).replace(`${p.name} is `, '').replace('You are ', 'you are ')).join(', ') : 'not sorted yet'}</span>
+                <span style={shared.small}>{mine.length ? mine.map((r) => sentence(r, network.me, names).replace(`${p.name} is `, '')).join(', ') : 'not sorted yet'}</span>
               </li>
             );
           })}

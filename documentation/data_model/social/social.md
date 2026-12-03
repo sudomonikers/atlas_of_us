@@ -32,9 +32,13 @@ A stub's PersonConfig has:
 | Relationship | From → To | Properties | Meaning |
 |---|---|---|---|
 | HAS_CONTACT | Person → Person | `note`, `source`, `addedAt`, `updatedAt` | Someone in their people. `note` is theirs about them, and `source` is where they came from: `manual`, `linkedin`, `vcard` or `google` |
-| FRIEND_OF | Person → Person | `id`, `by`, `kind`, `closeness`, `since`, `note`, `source`, `updatedAt` | They're friends. `kind` is `acquaintance`, `friend`, `close_friend` or `best_friend` |
-| FAMILY_OF | Person → Person | the same | The end is family of the start. `kind` is what the end is to the start: `parent`, `child`, `sibling`, `partner`, `grandparent`, `grandchild`, `aunt_uncle`, `niece_nephew`, `cousin`, `in_law` or `other` |
-| WORKS_WITH | Person → Person | the same | They know each other through work. `kind` is what the end is to the start: `colleague`, `manager`, `report`, `mentor`, `mentee`, `client` or `contact` |
+| PARTNER_OF | Person → Person | `id`, `by`, `closeness`, `since`, `note`, `source`, `updatedAt` | They're partners |
+| FAMILY_OF | Person → Person | the same | They're family |
+| FRIEND_OF | Person → Person | the same | They're friends |
+| ACQUAINTANCE_OF | Person → Person | the same | They're acquaintances |
+| COLLEAGUE_OF | Person → Person | the same | They know each other through work |
+
+Each of these goes both ways, so which end a link starts at carries no meaning.
 | WORKED_AT | Person → Organization | `id`, `by`, `title`, `from`, `to`, `source`, `createdAt`, `updatedAt` | Somewhere they worked, as `by` says. `to` is missing while it's where they work now |
 
 `by` is the id of the person who drew the link. `closeness` is from 1 to 5, and `since`, `from` and `to` are a year, a
@@ -47,8 +51,8 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
   profile. An account's are its own.
 - **A stub is named by whoever adds it.** Adding a stub, by hand or from an import, gives it the name that person
   confirmed. Claiming it gives it the account's name.
-- **Links are one per kind.** A person draws at most one FRIEND_OF, one FAMILY_OF and one WORKS_WITH between two people,
-  either way round, and drawing another replaces it. Two people can be friends and colleagues at once.
+- **Links are one per kind.** A person draws at most one link of each kind between two people, either way round, and
+  drawing another of that kind replaces it. Two people can be friends and colleagues at once.
 - **Links stay within their people.** A link's ends are the person who drew it or people in their people, and taking
   someone out of their people takes away every link they drew to them.
 
@@ -60,9 +64,9 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
 // Andrew's mother isn't on the Atlas. Lulu works with Andrew
 (mom:Person {id: "3f0a...", name: "Mom", createdAt: datetime()})-[:HAS_CONFIG]->(:PersonConfig {phones: ["+15551234567"]})
 (andrew)-[:HAS_CONTACT {source: "vcard"}]->(mom)
-(andrew)-[:FAMILY_OF {id: "8d2c...", by: andrew.id, kind: "parent", since: "1993"}]->(mom)
+(andrew)-[:FAMILY_OF {id: "8d2c...", by: andrew.id, since: "1993"}]->(mom)
 (andrew)-[:HAS_CONTACT {source: "linkedin", note: "met at the 2021 offsite"}]->(lulu)
-(andrew)-[:WORKS_WITH {id: "c71e...", by: andrew.id, kind: "colleague", closeness: 3, since: "2021-03-12"}]->(lulu)
+(andrew)-[:COLLEAGUE_OF {id: "c71e...", by: andrew.id, closeness: 3, since: "2021-03-12"}]->(lulu)
 
 // both work at Northwind, as Andrew says
 (northwind:Organization {key: "northwind analytics", name: "Northwind Analytics"})

@@ -55,8 +55,8 @@ person's people show the ones they drew. Someone on the Atlas links to their pro
    ("also saved as Mom").
    Their own card is left out, and each card is matched to their people by an email, phone or profile, or by name when it has none of those.
    At most 10,000 people are read.
-5. It suggests how they know each LinkedIn connection: through work, as a colleague when they share an organization
-   the person has worked at (from Positions.csv or their jobs), and otherwise as a professional contact. People from a
+5. It suggests how they know each LinkedIn connection: as a colleague when they share an organization the person has
+   worked at (from Positions.csv or their jobs), and otherwise as an acquaintance. People from a
    vCard or Google export come without a suggestion, for the person to say how they know each.
 6. What it found is kept on the Person as one JSON property until they confirm or discard it.
 

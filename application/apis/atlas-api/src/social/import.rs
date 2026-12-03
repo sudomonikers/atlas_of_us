@@ -157,9 +157,7 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
 struct Chosen {
     index: usize,
     name: Option<String>, //the name from the export when it's missing
-    #[serde(rename = "type")]
-    kind_of: Option<String>,
-    kind: Option<String>,
+    kind: Option<String>, //partner, family, friend, acquaintance or colleague
     closeness: Option<i64>,
 }
 
@@ -200,15 +198,15 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
         if social::check_name(&name, candidate.full_name && name == candidate.name) {
             return Err(bad_request(&format!("Give {name} their full name, in letters, before adding them.")));
         }
-        let link = match (c.kind_of, c.kind) {
-            (Some(kind_of), Some(kind)) => {
-                social::relationship(&kind_of, &kind).ok_or_else(|| bad_request("Pick how you know them."))?;
+        let link = match c.kind {
+            Some(kind) => {
+                let rel = social::relationship(&kind).ok_or_else(|| bad_request("Pick how you know them."))?;
                 if c.closeness.is_some_and(|c| !(1..=5).contains(&c)) {
                     return Err(bad_request("Closeness goes from 1 to 5."));
                 }
-                Some((kind_of, kind, c.closeness))
+                Some((kind, rel, c.closeness))
             }
-            _ => None,
+            None => None,
         };
         chosen.push((candidate, name, link));
     }
@@ -230,12 +228,11 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
     let mut work = Vec::new();
     for ((candidate, _, link), id) in chosen.iter().zip(&ids) {
         let Some(id) = id else { continue };
-        if let Some((kind_of, kind, closeness)) = link {
-            let rel = social::relationship(kind_of, kind).unwrap_or_default();
+        if let Some((kind, rel, closeness)) = link {
             links.push((Link {
-                from: me.to_string(), to: id.clone(), kind_of: kind_of.clone(), kind: kind.clone(), closeness: *closeness,
+                from: me.to_string(), to: id.clone(), kind: kind.clone(), closeness: *closeness,
                 since: candidate.connected_on.clone(), note: None,
-            }, rel));
+            }, *rel));
         }
         if let Some(organization) = &candidate.organization {
             work.push(Work { person: id.clone(), organization: organization.clone(), title: candidate.title.clone(), from: None, to: None });

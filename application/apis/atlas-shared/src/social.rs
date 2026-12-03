@@ -2,25 +2,30 @@
 //for these, and the api shows them to the person to change and confirm. See documentation/architecture/social.md
 use serde::{Deserialize, Serialize};
 
-//the three ways people know each other, each its own relationship, and the kinds of each. A kind is what the person at
-//the end is to the one at the start: (a)-[:FAMILY_OF {kind: 'parent'}]->(b) is b being a's parent
-pub const TYPES: [(&str, &str, &[&str]); 3] = [
-    ("friend", "FRIEND_OF", &["acquaintance", "friend", "close_friend", "best_friend"]),
-    ("family", "FAMILY_OF", &["parent", "child", "sibling", "partner", "grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "in_law", "other"]),
-    ("work", "WORKS_WITH", &["colleague", "manager", "report", "mentor", "mentee", "client", "contact"]),
+//the ways people know each other, each its own relationship. Each goes both ways, so which end a link starts at
+//doesn't matter
+pub const KINDS: [(&str, &str); 5] = [
+    ("partner", "PARTNER_OF"),
+    ("family", "FAMILY_OF"),
+    ("friend", "FRIEND_OF"),
+    ("acquaintance", "ACQUAINTANCE_OF"),
+    ("colleague", "COLLEAGUE_OF"),
 ];
 
-//the relationship a type is kept as, when the kind is one of its kinds
-pub fn relationship(kind_of: &str, kind: &str) -> Option<&'static str> {
-    TYPES.iter().find(|(t, _, kinds)| *t == kind_of && kinds.contains(&kind)).map(|(_, rel, _)| *rel)
+//the relationship a kind is kept as
+pub fn relationship(kind: &str) -> Option<&'static str> {
+    KINDS.iter().find(|(k, _)| *k == kind).map(|(_, rel)| *rel)
+}
+
+//every kind's relationship, for a pattern that matches any of them: PARTNER_OF|FAMILY_OF|...
+pub fn relationships() -> String {
+    KINDS.map(|(_, rel)| rel).join("|")
 }
 
 //how they might know someone, from what the export says about them
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Suggestion {
-    #[serde(rename = "type")]
-    pub kind_of: String, //friend, family or work
-    pub kind: String,
+    pub kind: String, //one of KINDS
     pub why: String, //in a few words
 }
 

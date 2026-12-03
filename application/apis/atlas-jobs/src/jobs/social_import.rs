@@ -1,7 +1,6 @@
 //reads an export of a person's contacts for the people in it: LinkedIn's data export (the zip, or its Connections.csv),
 //a vCard file from a phone or a mail app, or Google Contacts' csv. It folds each person's cards into one, flags the
-//names worth checking, finds the ones already in their people, and suggests how they know each LinkedIn connection,
-//through work. The api queues this when the person asks (atlas-api social/), and shows what it found for them to change
+//names worth checking, finds the ones already in their people, and suggests how they know each LinkedIn connection. The api queues this when the person asks (atlas-api social/), and shows what it found for them to change
 //and confirm. See documentation/architecture/social.md
 use std::{collections::{HashMap, HashSet}, env, io::{Cursor, Read}, time::Instant};
 
@@ -100,12 +99,12 @@ async fn read(graph: &Graph, job: &ImportJob) -> Result<usize, BoxError> {
     let mut organizations: HashSet<String> = owner.organizations.iter().filter_map(|o| social::organization_key(o)).collect();
     organizations.extend(imported.positions.iter().filter_map(|p| social::organization_key(&p.organization)));
     if imported.source == "linkedin" {
-        //a connection is someone they know through work, and a colleague when they share an organization
+        //a connection is a colleague when they share an organization, and otherwise an acquaintance
         for c in imported.contacts.iter_mut() {
             let at = c.organization.as_deref().filter(|o| social::organization_key(o).is_some_and(|k| organizations.contains(&k)));
             c.suggestion = Some(match at {
-                Some(o) => Suggestion { kind_of: "work".into(), kind: "colleague".into(), why: format!("also at {o}") },
-                None => Suggestion { kind_of: "work".into(), kind: "contact".into(), why: "a LinkedIn connection".into() },
+                Some(o) => Suggestion { kind: "colleague".into(), why: format!("also at {o}") },
+                None => Suggestion { kind: "acquaintance".into(), why: "a LinkedIn connection".into() },
             });
         }
     }

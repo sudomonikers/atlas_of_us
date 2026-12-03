@@ -3,8 +3,8 @@ import { navigate } from '../router';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Select } from '../shared_components/select';
 import {
-  editPerson, LINK_GROUPS, removeJob, sentence, removePerson, removeRelationship, setJob, setRelationship,
-  type Contact, type LinkType, type Network,
+  editPerson, LINK_OPTIONS, removeJob, sentence, removePerson, removeRelationship, setJob, setRelationship,
+  type Contact, type LinkKind, type Network,
 } from './api';
 import { styles } from './styles';
 
@@ -52,7 +52,7 @@ export function PersonPanel({ network, id, readOnly, onChange, onSelect }: Panel
           <ul style={styles.list}>
             {links.map((r) => (
               <li key={r.id} style={styles.row}>
-                <span>{sentence(r, names)}</span>
+                <span>{sentence(r, network.me, names)}</span>
                 {r.since && <span style={styles.small}>since {r.since}</span>}
                 {r.closeness && <span style={styles.small}>closeness {r.closeness}/5</span>}
                 {r.from !== network.me && r.from !== id && (
@@ -165,10 +165,10 @@ function CardEditor({ person, busy, onSave }: { person: Contact; busy: boolean; 
   );
 }
 
-//"[this person] is [whose] [kind]": a link from you or another of your people to them
-function LinkForm({ network, id, busy, onAdd }: { network: Network; id: string; busy: boolean; onAdd: (link: { from: string; to: string; type: LinkType; kind: string; closeness: number | null; since: string | null }) => void }) {
+//"[this person] is [whose] [kind]": a link between them and you or another of your people
+function LinkForm({ network, id, busy, onAdd }: { network: Network; id: string; busy: boolean; onAdd: (link: { from: string; to: string; kind: LinkKind; closeness: number | null; since: string | null }) => void }) {
   const [from, setFrom] = useState(network.me);
-  const [kind, setKind] = useState('friend:friend');
+  const [kind, setKind] = useState<LinkKind>('friend');
   const [closeness, setCloseness] = useState('');
   const [since, setSince] = useState('');
   const [query, setQuery] = useState('');
@@ -179,7 +179,7 @@ function LinkForm({ network, id, busy, onAdd }: { network: Network; id: string; 
     <div style={{ ...styles.column, padding: '10px 0' }}>
       <div style={styles.row}>
         <span>They're {fromName}</span>
-        <Select value={kind} options={LINK_GROUPS} onChange={setKind} label="How they know each other" />
+        <Select value={kind} options={LINK_OPTIONS} onChange={setKind} label="How they know each other" />
         <Select
           value={closeness}
           options={[{ value: '', label: 'Closeness' }, ...[1, 2, 3, 4, 5].map((c) => ({ value: String(c), label: `${c} of 5` }))]}
@@ -203,8 +203,7 @@ function LinkForm({ network, id, busy, onAdd }: { network: Network; id: string; 
       </div>
       <div>
         <button className="comic-lift" style={styles.primary} disabled={busy} onClick={() => {
-          const [type, k] = kind.split(':') as [LinkType, string];
-          onAdd({ from, to: id, type, kind: k, closeness: closeness ? Number(closeness) : null, since: since.trim() || null });
+          onAdd({ from, to: id, kind, closeness: closeness ? Number(closeness) : null, since: since.trim() || null });
         }}>
           Add this link
         </button>

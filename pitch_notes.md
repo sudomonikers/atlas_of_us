@@ -33,21 +33,15 @@ Alternatives, depending on the room:
 
 ## One-minute pitch
 
-> Every app in your life is trying to figure out who you are. Dating apps guess from photos. Employers guess from
-> resumes. They're all guessing, in pieces.
+> Every app in your life is trying to figure out who you are. Dating apps guess from photos. Employers guess from resumes. They're all guessing, and importantly - they are guessing at small slices of who you are, not the full picture.
 >
-> The Atlas Of Us doesn't guess. It's a map of everything a person can be: every trait, ability, skill and field of
-> knowledge, built on decades of science. You don't describe yourself. You play through interactive stories and quick quizzes,
-> and the Atlas measures you, then shows you exactly what stands between you and who you want to be.
+> The Atlas Of Us doesn't guess. It's a map of everything a person can be: every personality trait, ability, skill, body function, field of knowledge, habit, vice, interest, social connection, and even thoughts - all built on decades of science. You don't describe yourself. You play through interactive stories and quick quizzes, and the Atlas measures you, then shows you exactly what stands between you as you are now and who you want to be.
 >
-> Now obviously that's a ton of data about everyone that we can accomplish quite a bit with. So our first app built on top of > the Atlas is Soulmates, a dating app with no swiping: you get one person, chosen from 
-> everything the Atlas knows about you both, with the reasons you are designed for eachother. 
+> Now obviously that's a ton of data about everyone that we can accomplish quite a bit with. So our first app built on top of the Atlas is Soulmates, a dating app with no swiping: you get one person, chosen from everything the Atlas knows about you both, with the reasons you are designed for eachother. 
 >
 > Next, business: hiring on who actually fits a role, not on gut feel, and creating the perfect teams.
->
-> Facebook and Google make billions inferring who you are from clicks. We don't infer. By the time someone gets their
-> full profile on the Atlas, their match on soulmates, or their job on atlas-business, we know them better than any company 
-> ever has, and they told us on purpose because it benefitted them.
+> 
+> Facebook and Google learn about you from clicks and likes, and spend billions guessing. The Atlas doesn't guess. People hand us their measured personality, abilities, knowledge, skills, values, beliefs and health, because they get something real back. That's the deepest first-party profile of a person that exists, and every app we add makes it deeper.
 
 (About 160 words, roughly a minute spoken. The closer is the data angle from the section below.)
 

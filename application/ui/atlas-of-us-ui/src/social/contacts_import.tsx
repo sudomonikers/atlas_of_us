@@ -4,7 +4,7 @@ import { Checkbox } from '../shared_components/checkbox';
 import { Select } from '../shared_components/select';
 import { FileUpload } from '../shared_components/file_upload';
 import { Thinking } from '../shared_components/thinking';
-import { checkName, confirmImport, discardImport, getImport, importContacts, LINK_GROUPS, MAX_EXPORT_MB, TYPE_NAMES, type Candidate, type Import, type Imported, type LinkType } from './api';
+import { checkName, confirmImport, discardImport, getImport, importContacts, KINDS, LINK_OPTIONS, MAX_EXPORT_MB, type Candidate, type Import, type Imported, type LinkKind } from './api';
 import { styles } from './styles';
 
 //how often an export being read is checked on, and for how long before saying it's taking a while
@@ -111,25 +111,34 @@ const needsCheck = (c: Candidate, choice: Choice) => {
 interface Choice {
   added: boolean;
   name: string;
-  link: string;
+  link: LinkKind | ''; //empty for none yet
 }
 
-type Filter = 'all' | 'check' | LinkType | 'none' | 'existing';
+type Filter = 'all' | 'check' | LinkKind | 'none' | 'existing';
 
 function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (added: Imported) => void; onDiscarded: () => void }) {
   const [choices, setChoices] = useState<Map<number, Choice>>(
-    () => new Map(state.contacts.map((c) => [c.index, { added: !c.existing, name: c.name, link: c.suggestion ? `${c.suggestion.type}:${c.suggestion.kind}` : '' }])),
+    () => new Map(state.contacts.map((c) => [c.index, { added: !c.existing, name: c.name, link: c.suggestion?.kind ?? '' }])),
   );
   const [positions, setPositions] = useState(state.positions.length > 0);
   const [filter, setFilter] = useState<Filter>('all');
+  const [checking, setChecking] = useState<Set<number>>(new Set()); //who the name check showed when it was opened
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [busy, setBusy] = useState<'adding' | 'discarding'>();
   const [error, setError] = useState<string>();
 
   const choose = (index: number, change: Partial<Choice>) => setChoices((c) => new Map(c).set(index, { ...c.get(index)!, ...change }));
+  //flagged when the export was read, or ticked under a name that fails the check now
+  const toCheck = (c: Candidate) => c.check_name || (choices.get(c.index)!.added && needsCheck(c, choices.get(c.index)!));
+  //the name check lists who needs it as it's opened, so someone stays in the list while their name is fixed
+  const show = (f: Filter) => {
+    if (f === 'check') setChecking(new Set(state.contacts.filter(toCheck).map((c) => c.index)));
+    setFilter(f);
+    setShown(PAGE);
+  };
   const matches = (c: Candidate) =>
-    (filter === 'all' || (filter === 'check' ? c.check_name : filter === 'none' ? !c.suggestion && !c.existing : filter === 'existing' ? !!c.existing : c.suggestion?.type === filter))
+    (filter === 'all' || (filter === 'check' ? checking.has(c.index) : filter === 'none' ? !c.suggestion && !c.existing : filter === 'existing' ? !!c.existing : c.suggestion?.kind === filter))
     && (!query.trim() || `${choices.get(c.index)!.name} ${c.name} ${c.organization ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
   const listed = state.contacts.filter(matches);
   const chosen = state.contacts.filter((c) => choices.get(c.index)?.added);
@@ -141,8 +150,8 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
 
   const filters: [Filter, string, number][] = [
     ['all', 'Everyone', state.contacts.length],
-    ['check', 'Check their name', state.contacts.filter((c) => c.check_name).length],
-    ...(Object.keys(TYPE_NAMES) as LinkType[]).map((t): [Filter, string, number] => [t, `Looks like ${TYPE_NAMES[t].toLowerCase()}`, state.contacts.filter((c) => c.suggestion?.type === t).length]),
+    ['check', 'Check their name', state.contacts.filter(toCheck).length],
+    ...KINDS.map(({ kind, plural }): [Filter, string, number] => [kind, `Looks like ${plural}`, state.contacts.filter((c) => c.suggestion?.kind === kind).length]),
     ['none', 'No guess', state.contacts.filter((c) => !c.suggestion && !c.existing).length],
     ['existing', 'Already yours', state.contacts.filter((c) => c.existing).length],
   ];
@@ -152,9 +161,8 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
     setBusy('adding');
     setError(undefined);
     confirmImport(chosen.map((c) => {
-      const [type, kind] = choices.get(c.index)!.link.split(':');
-      const { name } = choices.get(c.index)!;
-      return { index: c.index, name: name.trim(), type: (type || null) as LinkType | null, kind: kind || null, closeness: null };
+      const { name, link } = choices.get(c.index)!;
+      return { index: c.index, name: name.trim(), kind: link || null, closeness: null };
     }), positions).then(onAdded, (e: Error) => {
       setError(e.message);
       setBusy(undefined);
@@ -184,7 +192,7 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
       <div style={styles.row}>
         {filters.filter(([, , n]) => n > 0).map(([f, label, n]) => (
           <button key={f} className="comic-lift" style={{ ...styles.secondary, fontSize: 16, ...(filter === f ? { background: 'var(--brown-red)', color: 'var(--ivory-white)' } : {}) }}
-            aria-pressed={filter === f} onClick={() => { setFilter(f); setShown(PAGE); }}>
+            aria-pressed={filter === f} onClick={() => show(f)}>
             {label} · {n}
           </button>
         ))}
@@ -214,7 +222,7 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
             {unchecked > 0 && (
               <span style={styles.small}>
                 Give {count(unchecked, 'person', 'people')} a full name, or untick them, first.{' '}
-                <button style={styles.link} onClick={() => { setFilter('check'); setShown(PAGE); }}>show me</button>
+                <button style={styles.link} onClick={() => show('check')}>show me</button>
               </span>
             )}
           </>
@@ -228,7 +236,8 @@ function Review({ state, onAdded, onDiscarded }: { state: Import; onAdded: (adde
 //someone in the export: whether they're added, the name they're added under, and how you know them. A name worth
 //checking starts open to edit, and any other opens with "edit name"
 function Row({ candidate: c, choice, disabled, onChange }: { candidate: Candidate; choice: Choice; disabled: boolean; onChange: (change: Partial<Choice>) => void }) {
-  const [editing, setEditing] = useState(c.check_name);
+  //open from the start for a name to check, and kept open while it's being fixed
+  const [editing, setEditing] = useState(c.check_name || needsCheck(c, choice));
   const [opened, setOpened] = useState(false); //by "edit name", so the field takes focus
   const work = [c.title, c.organization].filter(Boolean).join(' at ');
   return (
@@ -242,9 +251,9 @@ function Row({ candidate: c, choice, disabled, onChange }: { candidate: Candidat
           <button style={styles.link} disabled={disabled} onClick={() => { setEditing(true); setOpened(true); }}>edit name</button>
         )}
       </div>
-      {choice.added && editing && (
+      {choice.added && (editing || needsCheck(c, choice)) && (
         <label style={{ ...styles.label, flex: 'none' }}>
-          {c.check_name ? 'Their full name' : 'Their name'}
+          Their full name
           <input
             style={styles.input}
             value={choice.name}
@@ -261,7 +270,7 @@ function Row({ candidate: c, choice, disabled, onChange }: { candidate: Candidat
         <div style={styles.row}>
           <Select
             value={choice.link}
-            options={[{ value: '', label: 'Not sure yet' }, ...LINK_GROUPS]}
+            options={[{ value: '' as const, label: 'Not sure yet' }, ...LINK_OPTIONS]}
             onChange={(link) => onChange({ link })}
             label={`How you know ${choice.name || c.name}`}
             disabled={disabled}

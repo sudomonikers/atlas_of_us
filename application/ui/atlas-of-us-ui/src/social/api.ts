@@ -4,32 +4,22 @@ import { request } from '../auth/api';
 //Someone who isn't on the Atlas yet is a stub everyone who knows them shares, until they make an account. Your people
 //are seen by anyone when your profile is public
 
-export type LinkType = 'friend' | 'family' | 'work';
+//the ways people know each other. Each goes both ways, so a link has no direction that matters
+export type LinkKind = 'partner' | 'family' | 'friend' | 'acquaintance' | 'colleague';
 
-//the kinds of each type, and how each reads in "Jane is your ___". A kind is what the person at the end of a link is to
-//the one at its start
-export const KINDS: Record<LinkType, [string, string][]> = {
-  friend: [['acquaintance', 'acquaintance'], ['friend', 'friend'], ['close_friend', 'close friend'], ['best_friend', 'best friend']],
-  family: [
-    ['parent', 'parent'], ['child', 'child'], ['sibling', 'sibling'], ['partner', 'partner'], ['grandparent', 'grandparent'],
-    ['grandchild', 'grandchild'], ['aunt_uncle', 'aunt or uncle'], ['niece_nephew', 'niece or nephew'], ['cousin', 'cousin'],
-    ['in_law', 'in-law'], ['other', 'relative'],
-  ],
-  work: [
-    ['colleague', 'colleague'], ['manager', 'manager'], ['report', 'direct report'], ['mentor', 'mentor'], ['mentee', 'mentee'],
-    ['client', 'client'], ['contact', 'professional contact'],
-  ],
-};
+//each kind, as it reads in "Jane is your ___" and "Jane and Bob are ___"
+export const KINDS: { kind: LinkKind; label: string; plural: string }[] = [
+  { kind: 'partner', label: 'partner', plural: 'partners' },
+  { kind: 'family', label: 'family', plural: 'family' },
+  { kind: 'friend', label: 'friend', plural: 'friends' },
+  { kind: 'acquaintance', label: 'acquaintance', plural: 'acquaintances' },
+  { kind: 'colleague', label: 'colleague', plural: 'colleagues' },
+];
 
-export const TYPE_NAMES: Record<LinkType, string> = { friend: 'Friends', family: 'Family', work: 'Work' };
+const kindOf = (kind: LinkKind) => KINDS.find((k) => k.kind === kind)!;
 
-export const kindName = (type: LinkType, kind: string) => KINDS[type].find(([k]) => k === kind)?.[1] ?? kind;
-
-//every kind of link, grouped by type, as the options of a Select. Each value is "type:kind"
-export const LINK_GROUPS = (Object.keys(KINDS) as LinkType[]).map((type) => ({
-  label: TYPE_NAMES[type],
-  options: KINDS[type].map(([kind, label]) => ({ value: `${type}:${kind}`, label })),
-}));
+//every kind, as the options of a Select
+export const LINK_OPTIONS = KINDS.map(({ kind, label }) => ({ value: kind, label }));
 
 export interface Contact {
   id: string;
@@ -47,19 +37,21 @@ export interface Relationship {
   id: string;
   from: string;
   to: string;
-  type: LinkType;
-  kind: string; //what `to` is to `from`
+  kind: LinkKind;
   closeness: number | null; //1 to 5
   since: string | null;
   note: string | null;
 }
 
-//"Jane is your manager", or "Bob is Jane's sibling"
-export const sentence = (r: Relationship, names: Map<string, string>) => {
-  const to = names.get(r.to) ?? 'Someone';
-  const from = names.get(r.from);
-  const whose = from === 'You' ? 'your' : `${from ?? 'someone'}'s`;
-  return `${to === 'You' ? 'You are' : `${to} is`} ${whose} ${kindName(r.type, r.kind)}`;
+//"Jane is your friend", "Jane is in Andrew's family", or "Jane and Bob are colleagues", for whose people they are (`me`)
+export const sentence = (r: Relationship, me: string, names: Map<string, string>) => {
+  const { label, plural } = kindOf(r.kind);
+  const name = (id: string) => names.get(id) ?? 'Someone';
+  if (r.from !== me && r.to !== me) return `${name(r.from)} and ${name(r.to)} are ${plural}`;
+  const owner = names.get(me);
+  const whose = owner === 'You' || !owner ? 'your' : `${owner}'s`;
+  const other = name(r.from === me ? r.to : r.from);
+  return r.kind === 'family' ? `${other} is in ${whose} family` : `${other} is ${whose} ${label}`;
 };
 
 export interface Job {
@@ -90,8 +82,7 @@ export interface Card {
 export interface Link {
   from: string;
   to: string;
-  type: LinkType;
-  kind: string;
+  kind: LinkKind;
   closeness: number | null;
   since: string | null;
 }
@@ -118,8 +109,7 @@ export const removeJob = (id: string) => request<Network>('DELETE', `/social/job
 //it found
 
 export interface Suggestion {
-  type: LinkType;
-  kind: string;
+  kind: LinkKind;
   why: string;
 }
 
@@ -157,8 +147,7 @@ export interface Import {
 export interface Chosen {
   index: number;
   name: string; //as you confirmed it
-  type: LinkType | null;
-  kind: string | null;
+  kind: LinkKind | null;
   closeness: number | null;
 }
 
