@@ -18,7 +18,7 @@ const ATLAS = [
   ['Knowledge', '/topics'],
   ['Skills', '/skills'],
   ['Abilities', '/abilities'],
-  ['Your people'],
+  ['Your people', '/people'],
   ['Your stuff'],
   ['Your world'],
 ];

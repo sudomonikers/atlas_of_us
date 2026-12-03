@@ -15,6 +15,7 @@ const Profile = lazy(() => import('./profile/profile'))
 const Resume = lazy(() => import('./resume/resume'))
 const Roadmap = lazy(() => import('./roadmap/roadmap'))
 const Skills = lazy(() => import('./skills/skills'))
+const Social = lazy(() => import('./social/social'))
 const Topics = lazy(() => import('./topics/topics'))
 
 function Page({ path }: { path: string }) {
@@ -31,6 +32,8 @@ function Page({ path }: { path: string }) {
   if (path === '/skills' || path.startsWith('/skills/')) return <Skills />
   if (path === '/topics' || path.startsWith('/topics/')) return <Topics />
   if (path === '/abilities') return <Abilities />
+  if (path === '/people') return <Social />
+  if (path.startsWith('/people/')) return <Social username={decodeURIComponent(path.slice(8))} />
   return <Home />
 }
 

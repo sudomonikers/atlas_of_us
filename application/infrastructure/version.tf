@@ -7,6 +7,10 @@ terraform {
     archive = {
       source = "hashicorp/archive"
     }
+    awscc = {
+      source  = "hashicorp/awscc"
+      version = ">= 1.111" # awscc_smsvoice_notify_configuration, which the aws provider doesn't have (sms.tf)
+    }
   }
 }
 
@@ -20,6 +24,10 @@ provider "aws" {
 provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"
+}
+
+provider "awscc" {
+  region = local.region
 }
 
 data "aws_caller_identity" "current" {}

@@ -24,7 +24,9 @@ export async function login({ account }: Persona) {
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status !== 401 && status !== 404) throw e;
-    return (await call<{ token: string }>('POST', '/auth/create-user', account)).token;
+    //the local api texts nothing and hands back the code instead
+    const { code } = await call<{ code: string }>('POST', '/auth/send-code', { phone: account.phone });
+    return (await call<{ token: string }>('POST', '/auth/create-user', { ...account, code })).token;
   }
 }
 

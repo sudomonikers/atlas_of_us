@@ -19,9 +19,11 @@ use crate::state::AppState;
 
 mod config;
 use config::{CONFIG_COLUMNS, Config};
+pub mod phone_code;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/send-code", post(phone_code::send_code))
         .route("/create-user", post(create_user))
         .route("/login", post(login))
         .route("/logout", post(logout))
@@ -188,6 +190,7 @@ fn constraint_failed(e: neo4rs::Error) -> (StatusCode, String) {
 #[derive(Deserialize)]
 pub struct CreateUserPayload {
     phone: String,
+    code: String, //the one texted to the phone by POST /auth/send-code
     password: String,
     first_name: String,
     last_name: String,
@@ -228,6 +231,7 @@ pub async fn create_user(
     if !(8..=128).contains(&body.password.chars().count()) {
         return Err(bad("Your password needs to be between 8 and 128 characters."));
     }
+    phone_code::check_code(&state, &phone, &body.code).await?;
 
     //argon2 is deliberately slow, so it runs off the async runtime
     let password = body.password;
@@ -235,11 +239,30 @@ pub async fn create_user(
         Argon2::default().hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng)).map(|h| h.to_string())
     }).await.map_err(|e| internal(&e))?.map_err(|e| internal(&e))?;
 
+    //a stub already in other people's people at this email or phone becomes this account, and what was imported about
+    //them gives way to what they set (documentation/architecture/social.md)
     let mut created = state.graph.execute(query("
-        CREATE (p:Person {
-            id: randomUUID(), phone: $phone, firstName: $firstName, lastName: $lastName, email: $email, birthday: $birthday,
-            username: $username, passwordHash: $passwordHash, createdDate: datetime(), credits: $credits
-        })
+        CALL {
+            OPTIONAL MATCH (s:Person)-[:HAS_CONFIG]->(c:PersonConfig)
+            WHERE s.username IS NULL AND ($email IN coalesce(c.emails, []) OR $phone IN coalesce(c.phones, []))
+            RETURN s.id AS stub LIMIT 1
+        }
+        MERGE (p:Person {id: coalesce(stub, randomUUID())})
+        SET p.phone = $phone, p.firstName = $firstName, p.lastName = $lastName, p.email = $email, p.birthday = $birthday,
+            p.username = $username, p.passwordHash = $passwordHash, p.createdDate = datetime(), p.credits = $credits
+        REMOVE p.name, p.createdAt
+        WITH p
+        CALL {
+            WITH p
+            OPTIONAL MATCH (p)-[:HAS_CONFIG]->(c:PersonConfig)
+            REMOVE c.emails, c.phones, c.linkedin
+        }
+        WITH p
+        CALL {
+            WITH p
+            OPTIONAL MATCH (code:PhoneCode {phone: p.phone})
+            DELETE code
+        }
         RETURN p.id AS id, p.phone AS phone, p.firstName AS first_name, p.lastName AS last_name, p.email AS email,
                p.birthday AS birthday, p.username AS username, coalesce(p.public, false) AS public, coalesce(p.admin, false) AS admin
     ")

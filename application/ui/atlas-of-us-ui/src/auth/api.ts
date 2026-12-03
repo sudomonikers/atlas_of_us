@@ -21,6 +21,7 @@ export interface Config {
 
 export interface NewPerson extends Omit<Person, 'id' | 'public' | 'admin'> {
   password: string;
+  code: string; //the one texted to their phone by sendCode
 }
 
 interface SignedIn {
@@ -85,6 +86,9 @@ const authenticate = async (path: string, body: unknown) => {
 };
 
 export const login = (phone: string, password: string) => authenticate('/auth/login', { phone, password });
+
+//texts a one-time code to the phone they're signing up with. It's good until expires_at
+export const sendCode = (phone: string) => request<{ expires_at: string }>('POST', '/auth/send-code', { phone });
 
 export const createUser = (person: NewPerson) => authenticate('/auth/create-user', person);
 

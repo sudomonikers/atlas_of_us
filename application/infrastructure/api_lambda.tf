@@ -32,6 +32,8 @@ resource "aws_lambda_function" "api" {
         EVENT_BUS_NAME  = aws_cloudwatch_event_bus.atlas.name
         EVIDENCE_BUCKET = aws_s3_bucket.evidence.id
         APP_URL         = "https://${local.website_name}"
+        # sms.tf: one-time codes for phone numbers
+        NOTIFY_CONFIGURATION_ID = awscc_smsvoice_notify_configuration.codes.notify_configuration_id
       },
     )
   }

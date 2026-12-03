@@ -6,7 +6,6 @@ const brownRed = 'var(--brown-red)';
 const gunmetal = 'var(--gunmetal-black)';
 const ivory = 'var(--ivory-white)';
 const paleBlue = 'var(--pale-blue)';
-const paleRed = 'var(--pale-red)';
 const skin = 'var(--pale-cinnamon)';
 const comic = 'var(--font-comic)';
 
