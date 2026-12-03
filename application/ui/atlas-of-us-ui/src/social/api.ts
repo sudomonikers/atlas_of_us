@@ -96,7 +96,6 @@ export interface Work {
 }
 
 export const getNetwork = () => request<Network>('GET', '/social');
-export const getPeopleOf = (username: string) => request<Network>('GET', `/social/u/${encodeURIComponent(username)}`); //when their profile is public
 export const addPerson = (card: Card) => request<Network & { id: string }>('POST', '/social/people', card); //with who was added
 export const editPerson = (id: string, card: Card) => request<Network>('PATCH', `/social/people/${encodeURIComponent(id)}`, card);
 export const removePerson = (id: string) => request<Network>('DELETE', `/social/people/${encodeURIComponent(id)}`);

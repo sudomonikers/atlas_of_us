@@ -6,7 +6,7 @@ import { Mascot } from '../shared_components/mascot';
 import { Nav } from '../shared_components/nav';
 import { Thinking } from '../shared_components/thinking';
 import { ViewTabs } from '../shared_components/view_tabs';
-import { addPerson, getNetwork, getPeopleOf, sentence, type Network } from './api';
+import { addPerson, getNetwork, sentence, type Network } from './api';
 import { ContactsImport } from './contacts_import';
 import { NetworkGraph } from './network_graph';
 import { PersonPanel } from './person_panel';
@@ -20,60 +20,47 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 //Your People: the friends, family and people you work with, as a map and a list, added by hand or from an export of
-//your contacts. With a username, someone else's people, to look at, when their profile is public
-export default function Social({ username }: { username?: string }) {
+//your contacts. Only the person sees their own people
+export default function Social() {
   return (
-    <RequireLogin reason="I need to know who you are before I can show you anyone's people. Make an account and let's start.">
+    <RequireLogin reason="I need to know who you are before I can show you your people. Make an account and let's start.">
       <div style={styles.page} className="comic-page">
         <Nav />
-        {username ? (
-          <People key={username} username={username} />
-        ) : (
-          <>
-            <header style={styles.header}>
-              <h1 style={styles.title} className="comic-title">Your People</h1>
-              <div style={styles.guide}>
-                <Mascot />
-                <div style={styles.bubble} className="comic-bubble comic-pop">
-                  Who's in your life? Friends, family, the people you work with. Bring them in from LinkedIn or your phone, or add them one by one.
-                </div>
-              </div>
-            </header>
-            <People />
-          </>
-        )}
+        <header style={styles.header}>
+          <h1 style={styles.title} className="comic-title">Your People</h1>
+          <div style={styles.guide}>
+            <Mascot />
+            <div style={styles.bubble} className="comic-bubble comic-pop">
+              Who's in your life? Friends, family, the people you work with. Bring them in from LinkedIn or your phone, or add them one by one.
+            </div>
+          </div>
+        </header>
+        <People />
       </div>
     </RequireLogin>
   );
 }
 
-function People({ username }: { username?: string }) {
+function People() {
   const search = new URLSearchParams(useSearch());
-  const views = username ? VIEWS.filter((v) => v.id !== 'import') : VIEWS;
-  const view = (views.find((v) => v.id === search.get('view'))?.id ?? 'map') as View;
+  const view = (VIEWS.find((v) => v.id === search.get('view'))?.id ?? 'map') as View;
   const [network, setNetwork] = useState<Network>();
   const [error, setError] = useState<string>();
   const [selected, setSelected] = useState<string>();
 
-  const load = () => (username ? getPeopleOf(username) : getNetwork()).then(setNetwork, (e: Error) => setError(e.message));
+  const load = () => getNetwork().then(setNetwork, (e: Error) => setError(e.message));
   useEffect(() => {
     load();
   }, []);
-  const base = username ? `/people/${encodeURIComponent(username)}` : '/people';
-  const show = (v: View) => replace(v === 'map' ? base : `${base}?view=${v}`);
+  const show = (v: View) => replace(v === 'map' ? '/people' : `/people?view=${v}`);
 
   if (error && !network) return <AtlasError message={error} />;
-  if (!network) return <Thinking label={username ? 'Finding their people' : 'Finding your people'} />;
+  if (!network) return <Thinking label="Finding your people" />;
 
-  const panel = selected && <PersonPanel network={network} id={selected} readOnly={!!username} onChange={setNetwork} onSelect={setSelected} />;
+  const panel = selected && <PersonPanel network={network} id={selected} onChange={setNetwork} onSelect={setSelected} />;
   return (
     <>
-      {username && (
-        <header style={styles.header}>
-          <h1 style={styles.title} className="comic-title">{network.name ? `${network.name}'s People` : 'Their People'}</h1>
-        </header>
-      )}
-      <ViewTabs views={views} current={view} onChoose={show} />
+      <ViewTabs views={VIEWS} current={view} onChoose={show} />
       {view === 'import' && (
         <div style={styles.wide}>
           <ContactsImport onImported={() => { load(); show('map'); }} />
@@ -84,17 +71,11 @@ function People({ username }: { username?: string }) {
           <div style={styles.board}>
             {network.people.length === 0 ? (
               <section className="comic-panel" style={shared.panel}>
-                {username ? (
-                  <p style={shared.text}>Nobody here yet.</p>
-                ) : (
-                  <>
-                    <p style={shared.text}>Nobody here yet. Import your contacts or add someone, and they'll show up around you.</p>
-                    <div style={shared.row}>
-                      <button className="comic-lift" style={shared.primary} onClick={() => show('import')}>Import contacts</button>
-                      <button className="comic-lift" style={shared.secondary} onClick={() => show('people')}>Add someone</button>
-                    </div>
-                  </>
-                )}
+                <p style={shared.text}>Nobody here yet. Import your contacts or add someone, and they'll show up around you.</p>
+                <div style={shared.row}>
+                  <button className="comic-lift" style={shared.primary} onClick={() => show('import')}>Import contacts</button>
+                  <button className="comic-lift" style={shared.secondary} onClick={() => show('people')}>Add someone</button>
+                </div>
               </section>
             ) : (
               <NetworkGraph network={network} selected={selected} onSelect={setSelected} />
@@ -106,7 +87,7 @@ function People({ username }: { username?: string }) {
       {view === 'people' && (
         <div style={styles.split}>
           <div style={{ ...styles.side, flex: '1 1 380px', maxWidth: 'none' }}>
-            <PeopleList network={network} readOnly={!!username} selected={selected} onSelect={setSelected} onChange={setNetwork} />
+            <PeopleList network={network} selected={selected} onSelect={setSelected} onChange={setNetwork} />
           </div>
           {panel && <div style={styles.side}>{panel}</div>}
         </div>
@@ -117,19 +98,19 @@ function People({ username }: { username?: string }) {
 
 const PAGE = 200;
 
-function PeopleList({ network, readOnly, selected, onSelect, onChange }: { network: Network; readOnly: boolean; selected?: string; onSelect: (id: string) => void; onChange: (n: Network) => void }) {
+function PeopleList({ network, selected, onSelect, onChange }: { network: Network; selected?: string; onSelect: (id: string) => void; onChange: (n: Network) => void }) {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
-  const names = new Map([[network.me, readOnly ? network.name : 'You'], ...network.people.map((p): [string, string] => [p.id, p.name])]);
+  const names = new Map([[network.me, 'You'], ...network.people.map((p): [string, string] => [p.id, p.name])]);
   const q = query.trim().toLowerCase();
   const listed = network.people.filter((p) => !q || p.name.toLowerCase().includes(q) || p.emails.some((e) => e.includes(q)));
   return (
     <div style={{ ...shared.column, gap: 16 }}>
-      {!readOnly && <AddSomeone onAdded={(n, id) => { onChange(n); onSelect(id); }} />}
+      <AddSomeone onAdded={(n, id) => { onChange(n); onSelect(id); }} />
       <section className="comic-panel" style={shared.panel}>
         <div style={{ ...shared.row, justifyContent: 'space-between' }}>
           <h2 style={shared.heading}>Everyone · {network.people.length}</h2>
-          <button style={shared.link} onClick={() => onSelect(network.me)}>{readOnly ? 'Where they work' : 'Where you work'}</button>
+          <button style={shared.link} onClick={() => onSelect(network.me)}>Where you work</button>
         </div>
         <input style={shared.input} value={query} placeholder="Find someone…" onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} />
         <ul style={shared.list}>

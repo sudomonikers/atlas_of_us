@@ -35,8 +35,8 @@ Phones are matched in +E.164. One written without a country code is taken to be 
 for it (10, or 11 starting with 1), and otherwise is kept on the card but not matched on.
 
 ## Who sees what
-A person's people follow their profile: when it's public, anyone signed in sees them at `/people/<username>`, with the
-links they drew, the jobs they recorded and their notes; when it's private, only they do. A stub's name, emails, phones
+A person's people are seen by them alone, whether their profile is public or private: the links they drew, the jobs
+they recorded and their notes. A stub's name, emails, phones
 and profile are shown with it, and anyone who has it in their people can change them. An account in someone's people
 shows its own name, and its email and phone stay its own. Every link and job carries who drew it as `by`, and a
 person's people show the ones they drew. Someone on the Atlas links to their profile only when it's public.

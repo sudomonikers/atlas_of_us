@@ -7863,58 +7863,6 @@
    ]
   },
   {
-   "id": "view-network",
-   "label": "See someone's network",
-   "domain": "social",
-   "summary": "A person looks at the people in someone else's public network.",
-   "trigger": "The network tab on someone's profile",
-   "steps": [
-    {
-     "from": "web-app",
-     "to": "cdn",
-     "mode": "sync",
-     "action": "GET /api/social/u/{username}",
-     "evidence": [
-      {
-       "file": "application/ui/atlas-of-us-ui/src/social/api.ts",
-       "line": 99,
-       "match": "/social/u/"
-      }
-     ]
-    },
-    {
-     "from": "cdn",
-     "to": "api.social",
-     "mode": "sync",
-     "action": "Forwards to atlas-api",
-     "evidence": [
-      {
-       "file": "application/apis/atlas-api/src/social/mod.rs",
-       "line": 132,
-       "match": "async fn get_people_of"
-      }
-     ]
-    },
-    {
-     "from": "api.social",
-     "to": "neo4j",
-     "mode": "data",
-     "action": "Reads who they've added",
-     "evidence": [
-      {
-       "file": "application/apis/atlas-api/src/social/mod.rs",
-       "line": 133,
-       "match": "state.graph.execute"
-      }
-     ],
-     "models": [
-      "person"
-     ],
-     "detail": "Relationships are FRIEND_OF, FAMILY_OF, PARTNER_OF, COLLEAGUE_OF and ACQUAINTANCE_OF links between Person nodes."
-    }
-   ]
-  },
-  {
    "id": "view-profile",
    "label": "View a profile",
    "domain": "profiles",

@@ -1,8 +1,8 @@
 //the people in a person's life and how they know them: friends, family and the people they work with, and where each
 //has worked. Everyone is a Person, one node however many people know them. Someone without an account is a stub that
 //holds what was imported about them, with their emails, phones and LinkedIn profile on its PersonConfig, until they
-//make an account with one of those and set it themselves. A person's people are seen by anyone when their profile is
-//public. See documentation/architecture/social.md
+//make an account with one of those and set it themselves. A person's people are seen by them alone. See
+//documentation/architecture/social.md
 use std::collections::HashMap;
 
 use atlas_shared::social::{self, KINDS};
@@ -17,7 +17,6 @@ pub mod import;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(get_network))
-        .route("/u/{username}", get(get_people_of))
         .route("/people", post(add_person))
         .route("/people/{id}", patch(edit_person).delete(remove_person))
         .route("/relationships", post(set_relationship))
@@ -126,20 +125,6 @@ async fn network(graph: &Graph, me: &str) -> Result<Network, Failure> {
 
 pub(crate) async fn get_network(State(state): State<AppState>, user: AuthUser) -> Result<Json<Network>, Failure> {
     Ok(Json(network(&state.graph, &user.person_id).await?))
-}
-
-//someone else's people, seen the way their profile is: by anyone when it's public, and only by them when it's private
-async fn get_people_of(State(state): State<AppState>, user: AuthUser, Path(username): Path<String>) -> Result<Json<Network>, Failure> {
-    let mut rows = state.graph.execute(query("
-        MATCH (p:Person {username: toLower($username)})
-        WHERE coalesce(p.public, false) OR p.id = $viewerId
-        RETURN p.id AS id
-    ").param("username", username).param("viewerId", user.person_id.as_str())).await.map_err(internal)?;
-    let id: String = rows.next().await.map_err(internal)?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, "Their people aren't public.".to_string()))?
-        .get("id").map_err(internal)?;
-    drop(rows);
-    Ok(Json(network(&state.graph, &id).await?))
 }
 
 //someone to add to their people, or what to change about one

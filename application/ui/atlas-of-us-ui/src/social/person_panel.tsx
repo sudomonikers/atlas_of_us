@@ -11,19 +11,17 @@ import { styles } from './styles';
 interface PanelProps {
   network: Network;
   id: string; //who it's about: you, or one of your people
-  readOnly: boolean; //someone else's people, to look at
   onChange: (network: Network) => void;
   onSelect: (id: string | undefined) => void;
 }
 
-//one person: their card, the links drawn to them, and where they work. For whose people they are, only where they work
-export function PersonPanel({ network, id, readOnly, onChange, onSelect }: PanelProps) {
+//one person: their card, the links drawn to them, and where they work. For you, only where you work
+export function PersonPanel({ network, id, onChange, onSelect }: PanelProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const me = id === network.me;
   const person = network.people.find((p) => p.id === id);
-  const owner = readOnly ? network.name || 'They' : 'You';
-  const names = new Map([[network.me, owner], ...network.people.map((p): [string, string] => [p.id, p.name])]);
+  const names = new Map([[network.me, 'You'], ...network.people.map((p): [string, string] => [p.id, p.name])]);
 
   const run = (call: () => Promise<Network>) => {
     setBusy(true);
@@ -36,18 +34,16 @@ export function PersonPanel({ network, id, readOnly, onChange, onSelect }: Panel
   const jobs = network.jobs.filter((j) => j.person === id);
 
   return (
-    <section className="comic-panel" style={styles.panel} aria-label={me ? owner : person!.name}>
+    <section className="comic-panel" style={styles.panel} aria-label={me ? 'You' : person!.name}>
       <div style={{ ...styles.row, justifyContent: 'space-between' }}>
-        <h2 style={styles.heading}>{me ? owner : person!.name}</h2>
+        <h2 style={styles.heading}>{me ? 'You' : person!.name}</h2>
         <button style={styles.remove} aria-label="Close" onClick={() => onSelect(undefined)}>×</button>
       </div>
-      {person && (readOnly
-        ? <CardView person={person} />
-        : <CardEditor key={person.id} person={person} busy={busy} onSave={(card) => run(() => editPerson(person.id, card))} />)}
+      {person && <CardEditor key={person.id} person={person} busy={busy} onSave={(card) => run(() => editPerson(person.id, card))} />}
 
       {!me && (
         <div style={styles.column}>
-          <h3 style={styles.subheading}>{readOnly ? 'How they know each other' : 'How you know them'}</h3>
+          <h3 style={styles.subheading}>How you know them</h3>
           {links.length === 0 && <p style={styles.small}>No links yet.</p>}
           <ul style={styles.list}>
             {links.map((r) => (
@@ -61,27 +57,26 @@ export function PersonPanel({ network, id, readOnly, onChange, onSelect }: Panel
                 {r.to !== network.me && r.to !== id && (
                   <button style={styles.link} onClick={() => onSelect(r.to)}>see {names.get(r.to)}</button>
                 )}
-                {!readOnly && <button style={styles.remove} disabled={busy} aria-label="Remove this link" onClick={() => run(() => removeRelationship(r.id))}>×</button>}
+                <button style={styles.remove} disabled={busy} aria-label="Remove this link" onClick={() => run(() => removeRelationship(r.id))}>×</button>
               </li>
             ))}
           </ul>
-          {!readOnly && <LinkForm network={network} id={id} busy={busy} onAdd={(link) => run(() => setRelationship(link))} />}
+          <LinkForm network={network} id={id} busy={busy} onAdd={(link) => run(() => setRelationship(link))} />
         </div>
       )}
 
       <div style={styles.column}>
-        <h3 style={styles.subheading}>{me && !readOnly ? 'Where you work' : 'Where they work'}</h3>
+        <h3 style={styles.subheading}>{me ? 'Where you work' : 'Where they work'}</h3>
         <ul style={styles.list}>
           {jobs.map((j) => (
             <li key={j.id} style={styles.row}>
               <span>{j.title ? `${j.title} at ${j.organization}` : j.organization}</span>
               {(j.from || j.to) && <span style={styles.small}>{j.from ?? '?'} – {j.to ?? 'now'}</span>}
-              {!readOnly && <button style={styles.remove} disabled={busy} aria-label="Remove this job" onClick={() => run(() => removeJob(j.id))}>×</button>}
+              <button style={styles.remove} disabled={busy} aria-label="Remove this job" onClick={() => run(() => removeJob(j.id))}>×</button>
             </li>
           ))}
         </ul>
-        {jobs.length === 0 && readOnly && <p style={styles.small}>None recorded.</p>}
-        {!readOnly && <JobForm busy={busy} onAdd={(work) => run(() => setJob({ ...work, person: id }))} />}
+        <JobForm busy={busy} onAdd={(work) => run(() => setJob({ ...work, person: id }))} />
       </div>
 
       {person?.username && (
@@ -89,10 +84,9 @@ export function PersonPanel({ network, id, readOnly, onChange, onSelect }: Panel
           <button style={styles.link} onClick={() => navigate(`/u/${person.username}`)}>
             {person.name} is on the Atlas: see their profile
           </button>
-          <button style={styles.link} onClick={() => navigate(`/people/${person.username}`)}>see their people</button>
         </div>
       )}
-      {person && !readOnly && (
+      {person && (
         <div>
           <button
             className="comic-lift"
@@ -110,18 +104,6 @@ export function PersonPanel({ network, id, readOnly, onChange, onSelect }: Panel
 }
 
 const split = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
-
-//what's known about one of someone else's people
-function CardView({ person }: { person: Contact }) {
-  const reach = [...person.emails, ...person.phones];
-  return (
-    <div style={styles.column}>
-      {reach.length > 0 && <p style={styles.small}>{reach.join(' · ')}</p>}
-      {person.linkedin && <a style={styles.small} href={person.linkedin} target="_blank" rel="noreferrer">{person.linkedin}</a>}
-      {person.note && <p style={styles.small}>{person.note}</p>}
-    </div>
-  );
-}
 
 //a stub's name, emails, phones and profile are shared by everyone who has them in their people, and an account sets its
 //own, so for one only the note is yours to change
