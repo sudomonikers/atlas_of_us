@@ -147,7 +147,7 @@ export interface Import {
 export interface Chosen {
   index: number;
   name: string; //as you confirmed it
-  kind: LinkKind | null;
+  kinds: LinkKind[]; //each way you know them, or none yet
   closeness: number | null;
 }
 

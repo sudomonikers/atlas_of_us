@@ -152,12 +152,13 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
     Ok(Json(import(&state.graph, &user.person_id).await?))
 }
 
-//someone in the export they're adding, by the name they confirmed, and how they know them, if they said
+//someone in the export they're adding, by the name they confirmed, and each way they know them, if they said
 #[derive(Deserialize)]
 struct Chosen {
     index: usize,
     name: Option<String>, //the name from the export when it's missing
-    kind: Option<String>, //partner, family, friend, acquaintance or colleague
+    #[serde(default)]
+    kinds: Vec<String>, //any of partner, family, friend, acquaintance and colleague
     closeness: Option<i64>,
 }
 
@@ -175,7 +176,7 @@ struct Confirmed {
     jobs: usize,
 }
 
-//adds who they chose to their people, draws the links they chose from them to each, and records where each works. The
+//adds who they chose to their people, draws each link they chose from them to each, and records where each works. The
 //import is done with after
 async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<ConfirmRequest>) -> Result<Json<Confirmed>, Failure> {
     let me = user.person_id.as_str();
@@ -198,17 +199,16 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
         if social::check_name(&name, candidate.full_name && name == candidate.name) {
             return Err(bad_request(&format!("Give {name} their full name, in letters, before adding them.")));
         }
-        let link = match c.kind {
-            Some(kind) => {
-                let rel = social::relationship(&kind).ok_or_else(|| bad_request("Pick how you know them."))?;
-                if c.closeness.is_some_and(|c| !(1..=5).contains(&c)) {
-                    return Err(bad_request("Closeness goes from 1 to 5."));
-                }
-                Some((kind, rel, c.closeness))
-            }
-            None => None,
-        };
-        chosen.push((candidate, name, link));
+        if c.closeness.is_some_and(|c| !(1..=5).contains(&c)) {
+            return Err(bad_request("Closeness goes from 1 to 5."));
+        }
+        let mut kinds = HashSet::new();
+        let mut links = Vec::new();
+        for kind in c.kinds.into_iter().filter(|k| kinds.insert(k.clone())) {
+            let rel = social::relationship(&kind).ok_or_else(|| bad_request("Pick how you know them."))?;
+            links.push((kind, rel, c.closeness));
+        }
+        chosen.push((candidate, name, links));
     }
 
     //a card that can't be added as it is, such as one with an unreadable email, is added with what can be
@@ -226,9 +226,9 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
 
     let mut links = Vec::new();
     let mut work = Vec::new();
-    for ((candidate, _, link), id) in chosen.iter().zip(&ids) {
+    for ((candidate, _, kinds), id) in chosen.iter().zip(&ids) {
         let Some(id) = id else { continue };
-        if let Some((kind, rel, closeness)) = link {
+        for (kind, rel, closeness) in kinds {
             links.push((Link {
                 from: me.to_string(), to: id.clone(), kind: kind.clone(), closeness: *closeness,
                 since: candidate.connected_on.clone(), note: None,

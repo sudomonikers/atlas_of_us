@@ -61,11 +61,11 @@ person's people show the ones they drew. Someone on the Atlas links to their pro
 6. What it found is kept on the Person as one JSON property until they confirm or discard it.
 
 ## Confirming it
-The person sends back who they're adding, each with the name they confirmed and the link they chose, or none yet.
+The person sends back who they're adding, each with the name they confirmed and the links they chose: any of the kinds, or none yet.
 
 - **Each is added** the way adding someone by hand is, so a stub already on the Atlas takes the name they confirmed
   and gets the new emails and phones, and an account keeps what it set.
-- **The link** is drawn from them to each, with when they connected on LinkedIn as its `since`.
+- **Each link** is drawn from them to each, with when they connected on LinkedIn as its `since`.
 - **Where each works** is recorded from the export's organization and title, and their own jobs from Positions.csv
   when they tick them.
 - **Discarding** forgets what was found, and confirming or discarding deletes the export. A new read replaces one that

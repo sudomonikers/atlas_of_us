@@ -75,7 +75,7 @@ function People({ username }: { username?: string }) {
       )}
       <ViewTabs views={views} current={view} onChoose={show} />
       {view === 'import' && (
-        <div style={styles.narrow}>
+        <div style={styles.wide}>
           <ContactsImport onImported={() => { load(); show('map'); }} />
         </div>
       )}
@@ -189,6 +189,7 @@ const styles: Record<string, CSSProperties> = {
   guide: { display: 'flex', alignItems: 'center', gap: 12, maxWidth: 420 },
   bubble: { fontSize: 17, lineHeight: 1.4 },
   narrow: { maxWidth: 820, margin: '0 auto' },
+  wide: { maxWidth: 'max(80vw, 820px)', margin: '0 auto' }, //the import's review, with its pools beside the people
   split: { maxWidth: 1400, margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' },
   board: { flex: '3 1 520px', height: 'min(75vh, 820px)', minWidth: 0 },
   side: { flex: '1 1 340px', maxWidth: 520, minWidth: 0 },
