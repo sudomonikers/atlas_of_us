@@ -341,6 +341,91 @@ resource "aws_wafv2_web_acl" "cdn" {
     }
   }
 
+  # profiles read by someone who isn't signed in: the public profiles, their graphs and the share pages' preview cards.
+  # A visitor reads a few; a crawler walking usernames reads many. A request with x-atlas-token is signed in, and the
+  # api refuses one whose token isn't valid, so only real accounts get past this to the api's own limit
+  rule {
+    name     = "rate-limit-anonymous-profiles"
+    priority = 7
+
+    action {
+      block {
+        custom_response {
+          response_code            = 429
+          custom_response_body_key = "rate_limited"
+        }
+      }
+    }
+
+    statement {
+      rate_based_statement {
+        limit                 = 60
+        evaluation_window_sec = local.waf_window_seconds
+        aggregate_key_type    = "IP"
+
+        scope_down_statement {
+          and_statement {
+            statement {
+              or_statement {
+                statement {
+                  byte_match_statement {
+                    search_string         = "/api/profiles/"
+                    positional_constraint = "STARTS_WITH"
+                    field_to_match {
+                      uri_path {}
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "LOWERCASE"
+                    }
+                  }
+                }
+                statement {
+                  byte_match_statement {
+                    search_string         = "/share/"
+                    positional_constraint = "STARTS_WITH"
+                    field_to_match {
+                      uri_path {}
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "LOWERCASE"
+                    }
+                  }
+                }
+              }
+            }
+            statement {
+              not_statement {
+                statement {
+                  size_constraint_statement {
+                    comparison_operator = "GT"
+                    size                = 0
+                    field_to_match {
+                      single_header {
+                        name = "x-atlas-token"
+                      }
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "rate-limit-anonymous-profiles"
+      sampled_requests_enabled   = true
+    }
+  }
+
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "atlas-of-us-cdn"
