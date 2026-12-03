@@ -30,7 +30,8 @@ resource "aws_lambda_function" "jobs" {
 
   environment {
     variables = merge(
-      { for name, param in data.aws_ssm_parameter.api : name => param.value if name != "STRIPE_SECRET_KEY" },
+      # the graph, and Stripe for the data API's hourly usage report (data_api.tf)
+      { for name, param in data.aws_ssm_parameter.api : name => param.value },
       { BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6", EVENT_BUS_NAME = aws_cloudwatch_event_bus.atlas.name, EVIDENCE_BUCKET = aws_s3_bucket.evidence.id },
     )
   }

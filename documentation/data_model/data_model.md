@@ -740,6 +740,38 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
 (lulu)-[:WORKED_AT {id: "a40d...", by: andrew.id, title: "Engineering Manager"}]->(northwind)
 ```
 
+#### Organizations as accounts
+An organization can hold an account on the data API (`documentation/architecture/data_api.md`), which it pays for per
+call. A person asks for one for an Organization, which is `pending` until an admin approves it as `verified` or declines
+it. The person who asked owns it, and its members are linked by `MEMBER_OF`, apart from where anyone says people worked.
+
+| Property on Organization | Meaning |
+|---|---|
+| `status` | `pending`, `verified` or `declined`, once someone has asked for an account. Missing for the rest |
+| `requestedAt`, `verifiedAt` | When it was asked for, and approved |
+| `stripeCustomerId`, `stripeSubscriptionItemId` | Who it is at Stripe, and the metered price it's billed on, once billing is set up |
+
+| Label | Key properties | What it is |
+|---|---|---|
+| OrganizationKey | `id` (unique), `hash` (unique, SHA-256 of the key), `name`, `prefix`, `createdAt`, `lastUsedAt` | A key the organization calls the data API with. The key itself is shown once |
+| Usage | `id` (unique, `<key id>@<hour>`), `hour` (the hour's start), `calls`, `reportedAt` (when it was sent to Stripe) | How many calls a key made in an hour, for billing (`documentation/architecture/metering.md`) |
+
+| Relationship | From → To | Properties | Meaning |
+|---|---|---|---|
+| MEMBER_OF | Person → Organization | `role` (`owner` or `member`), `since` | Someone who can act for the organization's account |
+| HAS_API_KEY | Organization → OrganizationKey | | One of its keys. Revoking a key deletes it, and its Usage stays with the organization |
+| USED | OrganizationKey → Usage | | The key's calls in an hour |
+| HAD_USAGE | Organization → Usage | | Every hour of the organization's calls, kept when a key is revoked |
+
+`OrganizationKey.id`, `OrganizationKey.hash` and `Usage.id` are unique, and `Usage.reportedAt` and `Organization.status` are indexed (migration
+`033_data_api.cypher`).
+
+```cypher
+(northwind)-[:HAS_API_KEY]->(k:OrganizationKey {name: "Analytics team", prefix: "atlas_co_8Rk2", createdAt: datetime()})
+(lulu)-[:MEMBER_OF {role: "owner", since: datetime()}]->(northwind {status: "verified"})
+(northwind)-[:HAD_USAGE]->(u:Usage {hour: datetime("2026-12-03T14:00:00Z"), calls: 347})<-[:USED]-(k)
+```
+
 ### Things Graph
 
 ### Events Graph

@@ -12,6 +12,7 @@ mod achievements;
 mod resume;
 mod social;
 mod mcp;
+mod organizations;
 
 use axum::{
     Json, Router,
@@ -113,6 +114,7 @@ async fn main() {
         .nest("/api/profiles", profile::router())
         .nest("/api/overall", profile::overall::router())
         .nest("/api/credits", credits::router())
+        .nest("/api/organizations", organizations::router())
         .nest("/api/resume", resume::router())
         .nest("/api/social", social::router())
         .nest("/mcp", mcp::router(state.clone()))

@@ -90,7 +90,10 @@ export default function OccupationPage({ id }: { id: string }) {
         </p>
       )}
 
-      {!signedIn && session.status === 'anonymous' && <Login />}
+      {!signedIn && session.status === 'anonymous' && <Login
+          title="Log in to see the work you're closest to"
+          lead="Use your Atlas Of Us account. Your skills, knowledge, abilities and personality come with it."
+        />}
 
       <Section
         title="Knowledge"

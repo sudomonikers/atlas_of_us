@@ -285,6 +285,62 @@ resource "aws_wafv2_web_acl" "cdn" {
     }
   }
 
+  # each organization key on the data API, counted by the Authorization header it's sent in. A request without one is
+  # refused by the data API itself
+  rule {
+    name     = "rate-limit-data-key"
+    priority = 6
+
+    action {
+      block {
+        custom_response {
+          response_code            = 429
+          custom_response_body_key = "rate_limited"
+        }
+      }
+    }
+
+    statement {
+      rate_based_statement {
+        limit                 = 1500
+        evaluation_window_sec = local.waf_window_seconds
+        aggregate_key_type    = "CUSTOM_KEYS"
+
+        custom_key {
+          header {
+            name = "authorization"
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+
+        scope_down_statement {
+          byte_match_statement {
+            search_string         = "data.atlas-of-us.com"
+            positional_constraint = "EXACTLY"
+            field_to_match {
+              single_header {
+                name = "host"
+              }
+            }
+            text_transformation {
+              priority = 0
+              type     = "LOWERCASE"
+            }
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "rate-limit-data-key"
+      sampled_requests_enabled   = true
+    }
+  }
+
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "atlas-of-us-cdn"

@@ -2,10 +2,18 @@ import { logout, useSession, ATLAS } from './api';
 import { navigate, usePath } from './router';
 import Home from './occupations/home';
 import OccupationPage from './occupations/occupation_page';
+import Organizations from './organization/organizations';
+import OrganizationPage from './organization/organization_page';
 import './app.css';
 
-//the page for the url: an occupation at /occupations/<id>, and the occupations home everywhere else
+//the page for the url: an occupation at /occupations/<id>, the data API at /organization and an organization's account
+//at /organization/<id>, and the occupations home everywhere else
 function Page({ path }: { path: string }) {
+  if (path.startsWith('/organization/')) {
+    const id = decodeURIComponent(path.slice('/organization/'.length));
+    if (id) return <OrganizationPage key={id} id={id} />;
+  }
+  if (path.startsWith('/organization')) return <Organizations />;
   if (path.startsWith('/occupations/')) {
     const id = decodeURIComponent(path.slice('/occupations/'.length));
     if (id) return <OccupationPage key={id} id={id} />;
@@ -41,6 +49,16 @@ function App() {
               }}
             >
               Occupations
+            </a>
+            <a
+              href="/organization"
+              aria-current={path.startsWith('/organization') ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/organization');
+              }}
+            >
+              Data API
             </a>
           </nav>
           <div className="account">

@@ -20,7 +20,10 @@ export default function Home() {
       </section>
 
       {session.status === 'authenticated' && <ClosestList />}
-      {session.status === 'anonymous' && <Login />}
+      {session.status === 'anonymous' && <Login
+          title="Log in to see the work you're closest to"
+          lead="Use your Atlas Of Us account. Your skills, knowledge, abilities and personality come with it."
+        />}
     </div>
   );
 }

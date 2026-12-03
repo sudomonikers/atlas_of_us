@@ -34,6 +34,20 @@
    "id": "identity"
   },
   {
+   "id": "billing",
+   "label": "Billing",
+   "color": "#3f7d58",
+   "description": "Paying for the Atlas: people's credits and subscriptions, and organizations' metered calls, counted, reported hourly and invoiced through Stripe",
+   "docs": [
+    {
+     "doc": "credits"
+    },
+    {
+     "doc": "metering"
+    }
+   ]
+  },
+  {
    "id": "integrations"
   },
   {
@@ -162,6 +176,22 @@
     },
     {
      "doc": "adr-agent-access"
+    }
+   ]
+  },
+  {
+   "id": "partner-insights",
+   "label": "Partner Insights",
+   "description": "Organizations querying the Atlas's reference data and population statistics through the data API: their accounts, keys, and the calls they're billed for",
+   "docs": [
+    {
+     "doc": "data-api"
+    },
+    {
+     "doc": "metering"
+    },
+    {
+     "doc": "adr-data-api"
     }
    ]
   }
@@ -317,7 +347,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 250,
+     "line": 300,
      "match": "path_pattern             = \"/mcp\""
     },
     {
@@ -329,6 +359,30 @@
    "docs": [
     {
      "doc": "mcp"
+    }
+   ]
+  },
+  {
+   "id": "org-clients",
+   "label": "Organizations' systems",
+   "layer": "client",
+   "domains": [
+    "partner-insights"
+   ],
+   "icon": "generic/server",
+   "external": true,
+   "kindLabel": "REST and MCP clients",
+   "description": "An organization's own code and agents, calling the data API with an organization key.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 103,
+     "match": "pub async fn authenticate("
+    }
+   ],
+   "docs": [
+    {
+     "doc": "data-api"
     }
    ]
   },
@@ -403,7 +457,7 @@
    "details": [
     "Default behavior: S3 bucket through an origin access identity, SPA rewrite function",
     "/api/*: atlas-api function URL, caching disabled",
-    "/mcp: atlas-api, caching disabled; a viewer-request function moves the caller's Authorization bearer into x-atlas-token",
+    "/mcp: atlas-api, caching disabled; a Lambda@Edge origin-request function hashes the body into x-amz-content-sha256 and moves the caller's Authorization bearer into x-atlas-token, so origin access control can sign it",
     "/share/*: atlas-api, for link previews of public profiles",
     "ACM certificate for the apex"
    ],
@@ -414,18 +468,19 @@
     "aws_cloudfront_origin_access_control.api",
     "aws_acm_certificate.cert",
     "aws_acm_certificate_validation.cert",
-    "aws_cloudfront_function.mcp_auth"
+    "aws_lambda_function.mcp_edge",
+    "aws_iam_role.mcp_edge"
    ],
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 180,
+     "line": 230,
      "match": "resource \"aws_cloudfront_distribution\" \"cdn\" {"
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 164,
-     "match": "resource \"aws_cloudfront_function\" \"mcp_auth\" {"
+     "line": 198,
+     "match": "resource \"aws_lambda_function\" \"mcp_edge\" {"
     }
    ]
   },
@@ -474,6 +529,44 @@
    ]
   },
   {
+   "id": "cdn-data",
+   "label": "Data API CDN",
+   "layer": "edge",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "aws_cloudfront_distribution",
+   "description": "CloudFront for data.atlas-of-us.com, behind the shared WAF. Sends /v1/* and /mcp to the data API's function URL, signed with SigV4, after the edge function moves the bearer into x-atlas-token and hashes the body.",
+   "details": [
+    "Caching disabled",
+    "Lambda@Edge origin request: the same function as the api's /mcp",
+    "ACM certificate for data.atlas-of-us.com"
+   ],
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 117,
+     "match": "resource \"aws_cloudfront_distribution\" \"data_api\" {"
+    },
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 158,
+     "match": "lambda_function_association {"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "data-api"
+    }
+   ],
+   "resources": [
+    "aws_cloudfront_distribution.data_api",
+    "aws_cloudfront_origin_access_control.data_api",
+    "aws_route53_record.data_a",
+    "aws_route53_record.data_aaaa"
+   ]
+  },
+  {
    "id": "api",
    "label": "atlas-api",
    "layer": "api",
@@ -507,7 +600,7 @@
     },
     {
      "file": "application/apis/atlas-api/src/main.rs",
-     "line": 103,
+     "line": 104,
      "match": ".nest(\"/api/auth\", auth::router())"
     }
    ],
@@ -789,7 +882,7 @@
   {
    "id": "api.credits",
    "label": "credits",
-   "layer": "api",
+   "layer": "billing",
    "domains": [
     "accounts"
    ],
@@ -825,7 +918,7 @@
    "evidence": [
     {
      "file": "application/apis/atlas-api/src/main.rs",
-     "line": 118,
+     "line": 120,
      "match": ".nest(\"/mcp\", mcp::router(state.clone()))"
     },
     {
@@ -846,6 +939,31 @@
     {
      "doc": "adr-agent-access",
      "section": "1. Personal agents"
+    }
+   ]
+  },
+  {
+   "id": "api.organizations",
+   "label": "organizations",
+   "parent": "api",
+   "layer": "api",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "component",
+   "kindLabel": "Rust module",
+   "description": "Organization accounts: asking for one, admin approval, billing through Stripe Checkout, keys and usage.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/main.rs",
+     "line": 117,
+     "match": ".nest(\"/api/organizations\", organizations::router())"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "data-api",
+     "section": "Organizations"
     }
    ]
   },
@@ -884,6 +1002,113 @@
      "file": "application/apis/atlas-api/src/feedback/mod.rs",
      "line": 9,
      "match": "Router::new().route(\"/\", post(submit_feedback))"
+    }
+   ]
+  },
+  {
+   "id": "data-api",
+   "label": "atlas-data-api",
+   "layer": "api",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "aws_lambda_function",
+   "kindLabel": "Lambda (Rust, axum)",
+   "description": "The data API for organizations: versioned REST under /v1 and MCP at /mcp, with its own queries. Only CloudFront can call its function URL.",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 13,
+     "match": "resource \"aws_lambda_function\" \"data_api\" {"
+    },
+    {
+     "file": "application/apis/atlas-data-api/src/main.rs",
+     "line": 62,
+     "match": ".route(\"/stats/population\""
+    }
+   ],
+   "docs": [
+    {
+     "doc": "data-api"
+    },
+    {
+     "doc": "adr-data-api"
+    }
+   ],
+   "resources": [
+    "aws_lambda_function.data_api",
+    "aws_lambda_function_url.data_api",
+    "aws_lambda_permission.data_api_url",
+    "aws_lambda_permission.data_api_invoke",
+    "aws_iam_role.data_api",
+    "aws_iam_role_policy.data_api",
+    "aws_cloudwatch_log_group.data_api"
+   ]
+  },
+  {
+   "id": "data-api.keys",
+   "label": "keys",
+   "parent": "data-api",
+   "layer": "api",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "component",
+   "kindLabel": "Rust module",
+   "description": "Finds the organization of a key, checks it's verified and billed, and counts the call in the key's Usage for the hour.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 103,
+     "match": "pub async fn authenticate("
+    },
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 41,
+     "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+    }
+   ]
+  },
+  {
+   "id": "data-api.reference",
+   "label": "reference",
+   "parent": "data-api",
+   "layer": "api",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "component",
+   "kindLabel": "Rust module",
+   "description": "Search and read occupations, skills, topics, abilities and organizations.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/reference.rs",
+     "line": 56,
+     "match": "pub async fn search("
+    }
+   ]
+  },
+  {
+   "id": "data-api.stats",
+   "label": "stats",
+   "parent": "data-api",
+   "layer": "api",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "component",
+   "kindLabel": "Rust module",
+   "description": "Population statistics: counts over groups of 20 or more, rounded to the nearest 5, with at most one filter each.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/stats.rs",
+     "line": 27,
+     "match": "pub const COUNTED"
+    },
+    {
+     "file": "application/apis/atlas-data-api/src/stats.rs",
+     "line": 39,
+     "match": "fn people(n: i64)"
     }
    ]
   },
@@ -1100,6 +1325,30 @@
    ]
   },
   {
+   "id": "jobs.usage",
+   "label": "usage report",
+   "parent": "jobs",
+   "layer": "billing",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "component",
+   "kindLabel": "Rust module",
+   "description": "Hourly: sends each organization's finished hours of calls to Stripe as one meter event, then marks them reported.",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+     "line": 32,
+     "match": "pub async fn run("
+    }
+   ],
+   "docs": [
+    {
+     "doc": "metering"
+    }
+   ]
+  },
+  {
    "id": "bus",
    "label": "atlas-events bus",
    "layer": "messaging",
@@ -1138,6 +1387,35 @@
     {
      "doc": "events",
      "section": "The rules an event follows"
+    }
+   ]
+  },
+  {
+   "id": "usage-schedule",
+   "label": "Hourly usage schedule",
+   "layer": "billing",
+   "domains": [
+    "partner-insights"
+   ],
+   "kind": "aws_cloudwatch_event_rule",
+   "description": "An EventBridge schedule that runs the usage report in atlas-jobs once an hour.",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 202,
+     "match": "schedule_expression = \"cron(5 * * * ? *)\""
+    }
+   ],
+   "icon": "aws/AmazonEventBridge",
+   "resources": [
+    "aws_cloudwatch_event_rule.usage_report",
+    "aws_cloudwatch_event_target.usage_report",
+    "aws_lambda_permission.usage_report"
+   ],
+   "docs": [
+    {
+     "doc": "metering",
+     "section": "How a call is billed"
     }
    ]
   },
@@ -1203,7 +1481,7 @@
    "evidence": [
     {
      "file": "application/apis/atlas-api/src/main.rs",
-     "line": 49,
+     "line": 50,
      "match": "let graph = Graph::new("
     },
     {
@@ -1364,7 +1642,7 @@
   {
    "id": "stripe",
    "label": "Stripe",
-   "layer": "integrations",
+   "layer": "billing",
    "domains": [
     "accounts"
    ],
@@ -1535,7 +1813,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 188,
+     "line": 238,
      "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
     }
    ]
@@ -1574,12 +1852,12 @@
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 223,
+     "line": 273,
      "match": "default_cache_behavior {"
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 286,
+     "line": 337,
      "match": "resource \"aws_s3_bucket_policy\" \"bucket\" {"
     }
    ],
@@ -1599,7 +1877,7 @@
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 286,
+     "line": 337,
      "match": "resource \"aws_s3_bucket_policy\" \"bucket\" {"
     }
    ],
@@ -1619,7 +1897,7 @@
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 286,
+     "line": 337,
      "match": "resource \"aws_s3_bucket_policy\" \"bucket\" {"
     }
    ],
@@ -1709,27 +1987,27 @@
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 237,
+     "line": 287,
      "match": "ordered_cache_behavior {"
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 237,
+     "line": 287,
      "match": "ordered_cache_behavior {"
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 69,
+     "line": 71,
      "match": "authorization_type = \"AWS_IAM\""
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 80,
+     "line": 82,
      "match": "resource \"aws_lambda_permission\" \"api_url\" {"
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 250,
+     "line": 300,
      "match": "path_pattern             = \"/mcp\""
     }
    ],
@@ -1749,12 +2027,12 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 69,
+     "line": 71,
      "match": "authorization_type = \"AWS_IAM\""
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 80,
+     "line": 82,
      "match": "resource \"aws_lambda_permission\" \"api_url\" {"
     }
    ],
@@ -1774,12 +2052,12 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 69,
+     "line": 71,
      "match": "authorization_type = \"AWS_IAM\""
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 80,
+     "line": 82,
      "match": "resource \"aws_lambda_permission\" \"api_url\" {"
     }
    ],
@@ -2154,7 +2432,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2179,7 +2457,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2204,7 +2482,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2224,7 +2502,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2244,7 +2522,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2269,7 +2547,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2294,7 +2572,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2314,7 +2592,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2334,7 +2612,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2384,7 +2662,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2409,7 +2687,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2429,7 +2707,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2449,7 +2727,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2469,7 +2747,7 @@
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 117,
+     "line": 119,
      "match": "resource \"aws_iam_role_policy\" \"api\" {"
     }
    ],
@@ -2559,12 +2837,12 @@
     },
     {
      "file": "application/apis/atlas-api/src/credits/stripe.rs",
-     "line": 194,
+     "line": 210,
      "match": "self.send(self.http.post(format!(\"{API}/checkout/sessions\")).form(&form)).await"
     },
     {
      "file": "application/apis/atlas-api/src/credits/stripe.rs",
-     "line": 143,
+     "line": 159,
      "match": "let res = request.bearer_auth(&self.key).header(\"Stripe-Version\", VERSION).send("
     }
    ],
@@ -2701,7 +2979,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2721,7 +2999,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2741,7 +3019,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2761,7 +3039,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2781,7 +3059,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2801,7 +3079,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2821,7 +3099,7 @@
     },
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 33,
+     "line": 34,
      "match": "data.aws_ssm_parameter.api : name => param.value"
     }
    ],
@@ -2966,7 +3244,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/jobs_lambda.tf",
-     "line": 63,
+     "line": 64,
      "match": "resource \"aws_lambda_function_event_invoke_config\" \"jobs\" {"
     }
    ]
@@ -3081,18 +3359,23 @@
    "to": "cdn",
    "mode": "sync",
    "label": "/mcp tool calls",
-   "auth": "WAF rate limits; API key or Cognito access token as a bearer token, moved into x-atlas-token at CloudFront and verified by the API",
+   "auth": "WAF rate limits; API key or Cognito access token as a bearer token, moved into x-atlas-token at the edge and verified by the API",
    "protocol": "HTTPS (MCP Streamable HTTP)",
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 250,
+     "line": 300,
      "match": "path_pattern             = \"/mcp\""
     },
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 173,
-     "match": "request.headers['x-atlas-token']"
+     "line": 180,
+     "match": "request.headers['x-atlas-token'] = ["
+    },
+    {
+     "file": "application/infrastructure/website_hosting.tf",
+     "line": 190,
+     "match": "crypto.createHash('sha256').update(body)"
     },
     {
      "file": "application/infrastructure/waf.tf",
@@ -3172,6 +3455,245 @@
      "file": "application/apis/atlas-api/src/auth/api_keys.rs",
      "line": 84,
      "match": "credits::subscribed(&state, &user.person_id)"
+    }
+   ]
+  },
+  {
+   "from": "dns",
+   "to": "cdn-data",
+   "mode": "sync",
+   "label": "data.",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 173,
+     "match": "resource \"aws_route53_record\" \"data_a\" {"
+    }
+   ]
+  },
+  {
+   "from": "waf",
+   "to": "cdn-data",
+   "mode": "sync",
+   "label": "filters requests, rate limit per key",
+   "evidence": [
+    {
+     "file": "application/infrastructure/waf.tf",
+     "line": 291,
+     "match": "name     = \"rate-limit-data-key\""
+    }
+   ]
+  },
+  {
+   "from": "org-clients",
+   "to": "cdn-data",
+   "mode": "sync",
+   "label": "/v1/* and /mcp",
+   "auth": "WAF rate limit per key; organization key as a bearer token, moved into x-atlas-token at the edge and checked by the data API",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 103,
+     "match": "pub async fn authenticate("
+    },
+    {
+     "file": "application/infrastructure/waf.tf",
+     "line": 291,
+     "match": "name     = \"rate-limit-data-key\""
+    }
+   ]
+  },
+  {
+   "from": "cdn-data",
+   "to": "data-api",
+   "mode": "sync",
+   "label": "/v1/* and /mcp",
+   "auth": "SigV4 from CloudFront origin access control; function URL auth AWS_IAM",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 117,
+     "match": "resource \"aws_cloudfront_distribution\" \"data_api\" {"
+    },
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 87,
+     "match": "authorization_type = \"AWS_IAM\""
+    }
+   ]
+  },
+  {
+   "from": "data-api.keys",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "finds keys, counts calls",
+   "auth": "Neo4j username and password from SSM",
+   "protocol": "Bolt",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 50,
+     "match": "MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})"
+    },
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 41,
+     "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+    }
+   ]
+  },
+  {
+   "from": "data-api.reference",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "reads reference data",
+   "auth": "Neo4j username and password from SSM",
+   "protocol": "Bolt",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/reference.rs",
+     "line": 67,
+     "match": "CALL db.index.fulltext.queryNodes('{}'"
+    }
+   ]
+  },
+  {
+   "from": "data-api.reference",
+   "to": "bedrock",
+   "mode": "sync",
+   "label": "embeds search text",
+   "auth": "IAM role (bedrock:InvokeModel)",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/reference.rs",
+     "line": 72,
+     "match": "atlas_shared::bedrock::embed(&state.bedrock, typed)"
+    },
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 79,
+     "match": "Resource = [\"arn:aws:bedrock:*::foundation-model/amazon.titan-embed-text-v2:0\"]"
+    }
+   ]
+  },
+  {
+   "from": "data-api.stats",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "counts people",
+   "auth": "Neo4j username and password from SSM",
+   "protocol": "Bolt",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/stats.rs",
+     "line": 111,
+     "match": "OPTIONAL MATCH (p:Person)-[:{reached}]->(l:{level})<-[:HAS_LEVEL]-(s) WHERE {COUNTED}"
+    }
+   ]
+  },
+  {
+   "from": "api.organizations",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "reads and writes organizations, keys and usage",
+   "auth": "Neo4j username and password from SSM",
+   "protocol": "Bolt",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/organizations/mod.rs",
+     "line": 107,
+     "match": "MERGE (o:Organization {{key: $key}})"
+    },
+    {
+     "file": "application/apis/atlas-api/src/organizations/mod.rs",
+     "line": 325,
+     "match": "CREATE (o)-[:HAS_API_KEY]->(k:OrganizationKey"
+    }
+   ]
+  },
+  {
+   "from": "api.organizations",
+   "to": "stripe",
+   "mode": "sync",
+   "label": "checkout for the metered price",
+   "auth": "Stripe secret key (bearer), from SSM",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/organizations/mod.rs",
+     "line": 229,
+     "match": "create_organization_checkout(&id"
+    },
+    {
+     "file": "application/apis/atlas-api/src/credits/stripe.rs",
+     "line": 247,
+     "match": "pub async fn create_organization_checkout"
+    }
+   ]
+  },
+  {
+   "from": "business-app",
+   "to": "stripe",
+   "mode": "sync",
+   "label": "goes to Stripe Checkout",
+   "auth": "Stripe-hosted Checkout page for one session",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/ui/atlas-business-ui/src/organization/api.ts",
+     "line": 32,
+     "match": "export const setUpBilling"
+    }
+   ]
+  },
+  {
+   "from": "usage-schedule",
+   "to": "jobs.usage",
+   "mode": "async",
+   "label": "every hour",
+   "auth": "resource policy (lambda:InvokeFunction from the rule)",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 205,
+     "match": "resource \"aws_cloudwatch_event_target\" \"usage_report\" {"
+    }
+   ]
+  },
+  {
+   "from": "jobs.usage",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "reads unreported hours, marks them reported",
+   "auth": "Neo4j username and password from SSM",
+   "protocol": "Bolt",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+     "line": 71,
+     "match": "MATCH (o:Organization)-[:HAD_USAGE]->(u:Usage)"
+    },
+    {
+     "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+     "line": 184,
+     "match": "SET u.reportedAt = datetime()"
+    }
+   ]
+  },
+  {
+   "from": "jobs.usage",
+   "to": "stripe",
+   "mode": "sync",
+   "label": "meter events",
+   "auth": "Stripe secret key (bearer), from SSM",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+     "line": 107,
+     "match": "billing/meter_events"
     }
    ]
   }
@@ -3728,7 +4250,7 @@
       },
       {
        "file": "application/apis/atlas-api/src/credits/stripe.rs",
-       "line": 175,
+       "line": 191,
        "match": "pub async fn create_checkout(&self, person_id: &str, subscription: bool, custome"
       }
      ],
@@ -3774,7 +4296,7 @@
       },
       {
        "file": "application/apis/atlas-api/src/credits/stripe.rs",
-       "line": 198,
+       "line": 214,
        "match": "pub async fn checkout(&self, id: &str) -> Result<CheckoutSession, BoxError> {"
       }
      ],
@@ -4187,7 +4709,7 @@
      "evidence": [
       {
        "file": "application/apis/atlas-api/src/main.rs",
-       "line": 112,
+       "line": 113,
        "match": ".nest(\"/api/admin\", admin::router(state.clone()))"
       }
      ]
@@ -4269,7 +4791,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 238,
+       "line": 288,
        "match": "path_pattern             = \"/api/*\""
       },
       {
@@ -7541,12 +8063,12 @@
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 267,
+       "line": 318,
        "match": "path_pattern             = \"/share/*\""
       },
       {
        "file": "application/apis/atlas-api/src/main.rs",
-       "line": 119,
+       "line": 121,
        "match": ".route(\"/share/{username}\""
       }
      ],
@@ -8038,18 +8560,23 @@
      "from": "cdn",
      "to": "api.mcp",
      "mode": "sync",
-     "action": "Moves the bearer into x-atlas-token and forwards, signed",
-     "detail": "The /mcp behavior's viewer-request function copies the credential, and the origin access control signs the request in Authorization. The WAF's /mcp rate limit applies first.",
+     "action": "Readies the request and forwards it, signed",
+     "detail": "A Lambda@Edge function on the /mcp behavior's origin request moves the bearer into x-atlas-token and adds the body's SHA-256 in x-amz-content-sha256, which origin access control needs to sign a POST to the function URL. The WAF's /mcp rate limit applies first.",
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 173,
-       "match": "request.headers['x-atlas-token']"
+       "line": 180,
+       "match": "request.headers['x-atlas-token'] = ["
       },
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 250,
-       "match": "path_pattern             = \"/mcp\""
+       "line": 190,
+       "match": "crypto.createHash('sha256').update(body)"
+      },
+      {
+       "file": "application/infrastructure/website_hosting.tf",
+       "line": 309,
+       "match": "lambda_function_association {"
       }
      ]
     },
@@ -8168,7 +8695,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 250,
+       "line": 300,
        "match": "path_pattern             = \"/mcp\""
       }
      ]
@@ -8256,7 +8783,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 188,
+       "line": 238,
        "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
       }
      ]
@@ -8269,7 +8796,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/website_hosting.tf",
-       "line": 223,
+       "line": 273,
        "match": "default_cache_behavior"
       }
      ],
@@ -8370,7 +8897,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/jobs_lambda.tf",
-       "line": 65,
+       "line": 66,
        "match": "maximum_retry_attempts       = 1"
       }
      ],
@@ -8384,7 +8911,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/jobs_lambda.tf",
-       "line": 69,
+       "line": 70,
        "match": "on_failure {"
       }
      ],
@@ -8468,6 +8995,519 @@
      ],
      "models": [
       "bedrock-cutoff"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "request-org-account",
+   "label": "Ask for an organization account",
+   "domain": "partner-insights",
+   "summary": "A person asks for a data API account for their organization, which waits for an admin.",
+   "trigger": "Asking for an account on the business site",
+   "steps": [
+    {
+     "from": "business-app",
+     "to": "cdn-business",
+     "mode": "sync",
+     "action": "POST /api/organizations with the organization name",
+     "evidence": [
+      {
+       "file": "application/ui/atlas-business-ui/src/organization/api.ts",
+       "line": 29,
+       "match": "export const askForAccount"
+      }
+     ]
+    },
+    {
+     "from": "cdn-business",
+     "to": "api.organizations",
+     "mode": "sync",
+     "action": "Forwards to atlas-api",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/main.rs",
+       "line": 117,
+       "match": ".nest(\"/api/organizations\", organizations::router())"
+      }
+     ],
+     "detail": "Their Cognito token says who's asking."
+    },
+    {
+     "from": "api.organizations",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Finds or creates the Organization by its key and marks it pending",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 107,
+       "match": "MERGE (o:Organization {{key: $key}})"
+      }
+     ],
+     "detail": "The name's key matches an Organization that may already exist from where people have worked. The person who asked is linked as its owner.",
+     "models": [
+      "organization",
+      "person"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "approve-org",
+   "label": "Approve an organization",
+   "domain": "partner-insights",
+   "summary": "An admin approves or declines an organization's request for an account.",
+   "trigger": "Opening the organizations list in the admin pages",
+   "steps": [
+    {
+     "from": "web-app",
+     "to": "cdn",
+     "mode": "sync",
+     "action": "GET /api/organizations/pending, then POST its approval",
+     "evidence": [
+      {
+       "file": "application/ui/atlas-of-us-ui/src/admin/api.ts",
+       "line": 69,
+       "match": "export const listWaitingOrganizations"
+      },
+      {
+       "file": "application/ui/atlas-of-us-ui/src/admin/api.ts",
+       "line": 70,
+       "match": "export const decideOrganization"
+      }
+     ]
+    },
+    {
+     "from": "cdn",
+     "to": "api.organizations",
+     "mode": "sync",
+     "action": "Forwards to atlas-api, admin only",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 153,
+       "match": "async fn pending("
+      }
+     ]
+    },
+    {
+     "from": "api.organizations",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Marks it verified or declined",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 172,
+       "match": "SET o.status = CASE WHEN $approve THEN 'verified' ELSE 'declined' END"
+      }
+     ],
+     "models": [
+      "organization"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "org-billing-keys",
+   "label": "Set up billing and make a key",
+   "domain": "partner-insights",
+   "summary": "An organization's owner sets up metered billing through Stripe Checkout, then makes a key for their code.",
+   "trigger": "Setting up billing on the business site",
+   "steps": [
+    {
+     "from": "business-app",
+     "to": "cdn-business",
+     "mode": "sync",
+     "action": "POST /api/organizations/{id}/checkout",
+     "evidence": [
+      {
+       "file": "application/ui/atlas-business-ui/src/organization/api.ts",
+       "line": 32,
+       "match": "export const setUpBilling"
+      }
+     ]
+    },
+    {
+     "from": "cdn-business",
+     "to": "api.organizations",
+     "mode": "sync",
+     "action": "Forwards to atlas-api",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/main.rs",
+       "line": 117,
+       "match": ".nest(\"/api/organizations\", organizations::router())"
+      }
+     ]
+    },
+    {
+     "from": "api.organizations",
+     "to": "stripe",
+     "mode": "sync",
+     "action": "Starts a Checkout session for the metered price",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/credits/stripe.rs",
+       "line": 247,
+       "match": "pub async fn create_organization_checkout"
+      }
+     ]
+    },
+    {
+     "from": "business-app",
+     "to": "stripe",
+     "mode": "sync",
+     "action": "Goes to Stripe Checkout, and comes back",
+     "evidence": [
+      {
+       "file": "application/ui/atlas-business-ui/src/organization/api.ts",
+       "line": 32,
+       "match": "export const setUpBilling"
+      }
+     ]
+    },
+    {
+     "from": "api.organizations",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Keeps the customer and the subscription item",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 253,
+       "match": "SET o.stripeCustomerId = $customer"
+      }
+     ],
+     "models": [
+      "organization"
+     ]
+    },
+    {
+     "from": "api.organizations",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Makes a key, kept as a hash and shown once",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 325,
+       "match": "CREATE (o)-[:HAS_API_KEY]->(k:OrganizationKey"
+      },
+      {
+       "file": "application/ui/atlas-business-ui/src/organization/api.ts",
+       "line": 45,
+       "match": "export const makeKey"
+      }
+     ],
+     "models": [
+      "organization-key"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "org-queries-data",
+   "label": "An organization queries the data API",
+   "domain": "partner-insights",
+   "summary": "An organization's code asks for a statistic, such as how many people are at each level of a skill.",
+   "trigger": "A call to /v1/... or a tool call on /mcp",
+   "steps": [
+    {
+     "from": "org-clients",
+     "to": "cdn-data",
+     "mode": "sync",
+     "action": "GET /v1/stats/skills/{id}/levels with Bearer atlas_co_...",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 103,
+       "match": "pub async fn authenticate("
+      }
+     ]
+    },
+    {
+     "from": "waf",
+     "to": "cdn-data",
+     "mode": "sync",
+     "action": "Checks the key's rate",
+     "detail": "A rate rule counts requests by the Authorization header, so each key has its own limit.",
+     "evidence": [
+      {
+       "file": "application/infrastructure/waf.tf",
+       "line": 291,
+       "match": "name     = \"rate-limit-data-key\""
+      }
+     ]
+    },
+    {
+     "from": "cdn-data",
+     "to": "data-api.keys",
+     "mode": "sync",
+     "action": "Readies the request and forwards it, signed",
+     "evidence": [
+      {
+       "file": "application/infrastructure/data_api.tf",
+       "line": 158,
+       "match": "lambda_function_association {"
+      },
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 103,
+       "match": "pub async fn authenticate("
+      }
+     ],
+     "detail": "The WAF limits each key's rate, and the edge function moves the bearer into x-atlas-token and hashes the body."
+    },
+    {
+     "from": "data-api.keys",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Finds the key's organization and counts the call",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 50,
+       "match": "MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})"
+      },
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 41,
+       "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+      }
+     ],
+     "detail": "Only a verified organization with billing set up is answered. The call adds one to the key's Usage for the hour.",
+     "models": [
+      "organization-key",
+      "organization",
+      "usage"
+     ]
+    },
+    {
+     "from": "data-api.stats",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Counts the people at each level",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/stats.rs",
+       "line": 111,
+       "match": "OPTIONAL MATCH (p:Person)-[:{reached}]->(l:{level})<-[:HAS_LEVEL]-(s) WHERE {COUNTED}"
+      },
+      {
+       "file": "application/apis/atlas-data-api/src/stats.rs",
+       "line": 39,
+       "match": "fn people(n: i64)"
+      }
+     ],
+     "detail": "Groups under 20 are held back and counts are rounded to the nearest 5.",
+     "models": [
+      "person",
+      "skill",
+      "dreyfus-level"
+     ]
+    },
+    {
+     "from": "data-api",
+     "to": "cdn-data",
+     "mode": "sync",
+     "action": "Answers with the counts",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/main.rs",
+       "line": 62,
+       "match": ".route(\"/stats/population\""
+      }
+     ]
+    },
+    {
+     "from": "cdn-data",
+     "to": "org-clients",
+     "mode": "sync",
+     "action": "Returns them to the organization",
+     "evidence": [
+      {
+       "file": "application/infrastructure/data_api.tf",
+       "line": 117,
+       "match": "resource \"aws_cloudfront_distribution\" \"data_api\" {"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "usage-report",
+   "label": "Report usage and check subscriptions",
+   "domain": "partner-insights",
+   "summary": "Each hour, the calls organizations made in the finished hours are sent to Stripe, which bills them at the end of the month, and organizations whose subscriptions are over stop being answered.",
+   "trigger": "The hourly schedule",
+   "steps": [
+    {
+     "from": "usage-schedule",
+     "to": "jobs.usage",
+     "mode": "async",
+     "action": "Runs the usage report",
+     "evidence": [
+      {
+       "file": "application/infrastructure/data_api.tf",
+       "line": 202,
+       "match": "schedule_expression = \"cron(5 * * * ? *)\""
+      },
+      {
+       "file": "application/infrastructure/data_api.tf",
+       "line": 205,
+       "match": "resource \"aws_cloudwatch_event_target\" \"usage_report\" {"
+      }
+     ]
+    },
+    {
+     "from": "jobs.usage",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Reads each organization's unreported finished hours",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 71,
+       "match": "MATCH (o:Organization)-[:HAD_USAGE]->(u:Usage)"
+      }
+     ],
+     "models": [
+      "usage",
+      "organization"
+     ]
+    },
+    {
+     "from": "jobs.usage",
+     "to": "stripe",
+     "mode": "sync",
+     "action": "Sends one meter event per organization and hour",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 107,
+       "match": "billing/meter_events"
+      }
+     ],
+     "detail": "The identifier is the organization and the hour, so a retry counts once."
+    },
+    {
+     "from": "jobs.usage",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Marks the hours reported",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 184,
+       "match": "SET u.reportedAt = datetime()"
+      }
+     ],
+     "models": [
+      "usage"
+     ]
+    },
+    {
+     "from": "jobs.usage",
+     "to": "stripe",
+     "mode": "sync",
+     "action": "Reads each billed organization's subscription",
+     "detail": "Canceled, never paid at the start, or unpaid after Stripe's retries counts as over. Past due keeps its keys while Stripe tries the card.",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 173,
+       "match": "let res = http.get(format!(\"{STRIPE_API}/subscriptions/{id}\"))"
+      }
+     ]
+    },
+    {
+     "from": "jobs.usage",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Ends billing for one that's over",
+     "detail": "Its subscription ids go and its customer stays, so the data API refuses its keys until the owner sets billing up again.",
+     "models": [
+      "organization"
+     ],
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 159,
+       "match": "REMOVE o.stripeSubscriptionId, o.stripeSubscriptionItemId"
+      }
+     ]
+    }
+   ],
+   "notes": "An hour that fails to send stays unreported and goes on the next run.",
+   "docs": [
+    {
+     "doc": "metering"
+    }
+   ]
+  },
+  {
+   "id": "org-searches-reference",
+   "label": "An organization searches reference data",
+   "domain": "partner-insights",
+   "summary": "An organization's code searches the Atlas's skills, topics or occupations, and reads one.",
+   "trigger": "A call to /v1/skills?q= or the search_skills tool",
+   "steps": [
+    {
+     "from": "org-clients",
+     "to": "cdn-data",
+     "mode": "sync",
+     "action": "GET /v1/skills?q=rust with its key",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 103,
+       "match": "pub async fn authenticate("
+      }
+     ]
+    },
+    {
+     "from": "cdn-data",
+     "to": "data-api.keys",
+     "mode": "sync",
+     "action": "Forwards, signed, and the key is checked and counted",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 50,
+       "match": "MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})"
+      }
+     ]
+    },
+    {
+     "from": "data-api.reference",
+     "to": "bedrock",
+     "mode": "sync",
+     "action": "Embeds the search text",
+     "detail": "Search works by name with the full-text index, and by meaning with the embedding.",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/reference.rs",
+       "line": 72,
+       "match": "atlas_shared::bedrock::embed(&state.bedrock, typed)"
+      }
+     ]
+    },
+    {
+     "from": "data-api.reference",
+     "to": "neo4j",
+     "mode": "data",
+     "action": "Searches by name and by meaning",
+     "models": [
+      "skill"
+     ],
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/reference.rs",
+       "line": 67,
+       "match": "CALL db.index.fulltext.queryNodes('{}'"
+      }
      ]
     }
    ]
@@ -10713,7 +11753,7 @@
    "store": "neo4j",
    "kind": "node",
    "group": "Social",
-   "description": "Somewhere people work. key is its name without case, punctuation or a legal ending, so Acme, Inc. and ACME are one",
+   "description": "Somewhere people work. key is its name without case, punctuation or a legal ending, so Acme, Inc. and ACME are one. An organization can also hold a data API account, pending until an admin approves it.",
    "fields": [
     {
      "name": "id",
@@ -10728,6 +11768,17 @@
     },
     {
      "name": "createdAt"
+    },
+    {
+     "name": "status",
+     "note": "pending, verified or declined, once an account is asked for"
+    },
+    {
+     "name": "stripeCustomerId"
+    },
+    {
+     "name": "stripeSubscriptionItemId",
+     "note": "the metered price it's billed on"
     }
    ],
    "evidence": [
@@ -10759,12 +11810,200 @@
        "match": "RETURN COLLECT { MATCH (p)-[:WORKED_AT {by: p.id}]->(o:Organization) RETURN DIST"
       }
      ]
+    },
+    {
+     "node": "api.organizations",
+     "access": "readwrite",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 107,
+       "match": "MERGE (o:Organization {{key: $key}})"
+      }
+     ]
+    },
+    {
+     "node": "data-api.keys",
+     "access": "read",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 50,
+       "match": "MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})"
+      }
+     ]
+    },
+    {
+     "node": "data-api.stats",
+     "access": "read",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/stats.rs",
+       "line": 210,
+       "match": "skills_held(state, \"Organization\", \"(p:Person)-[:WORKED_AT]->(s)\""
+      }
+     ]
+    },
+    {
+     "node": "jobs.usage",
+     "access": "read",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 71,
+       "match": "MATCH (o:Organization)-[:HAD_USAGE]->(u:Usage)"
+      }
+     ]
     }
    ],
    "docs": [
     {
      "doc": "data-model",
      "section": "Social Graph"
+    }
+   ]
+  },
+  {
+   "id": "organization-key",
+   "label": "OrganizationKey",
+   "store": "neo4j",
+   "kind": "node",
+   "group": "Social",
+   "description": "A key an organization calls the data API with, kept as a SHA-256 hash. Shown once when it's made.",
+   "fields": [
+    {
+     "name": "id",
+     "key": "primary"
+    },
+    {
+     "name": "hash",
+     "key": "unique"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "prefix"
+    },
+    {
+     "name": "createdAt"
+    },
+    {
+     "name": "lastUsedAt"
+    }
+   ],
+   "usedBy": [
+    {
+     "node": "api.organizations",
+     "access": "readwrite",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 325,
+       "match": "CREATE (o)-[:HAS_API_KEY]->(k:OrganizationKey"
+      }
+     ]
+    },
+    {
+     "node": "data-api.keys",
+     "access": "readwrite",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 50,
+       "match": "MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})"
+      }
+     ]
+    }
+   ],
+   "evidence": [
+    {
+     "file": "application/database/migrations/033_data_api.cypher",
+     "line": 14,
+     "match": "CREATE CONSTRAINT organization_key_hash"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "data-api"
+    }
+   ]
+  },
+  {
+   "id": "usage",
+   "label": "Usage",
+   "store": "neo4j",
+   "kind": "node",
+   "group": "Social",
+   "description": "How many calls a key made in an hour, and when that hour was reported to Stripe.",
+   "fields": [
+    {
+     "name": "id",
+     "key": "unique",
+     "note": "<key id>@<hour>"
+    },
+    {
+     "name": "hour",
+     "key": "index"
+    },
+    {
+     "name": "calls"
+    },
+    {
+     "name": "reportedAt",
+     "key": "index"
+    }
+   ],
+   "usedBy": [
+    {
+     "node": "data-api.keys",
+     "access": "write",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/keys.rs",
+       "line": 41,
+       "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+      }
+     ]
+    },
+    {
+     "node": "api.organizations",
+     "access": "read",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-api/src/organizations/mod.rs",
+       "line": 374,
+       "match": "MATCH (o)-[:HAD_USAGE]->(u:Usage) WHERE u.hour >= datetime() - duration({days: 30})"
+      }
+     ]
+    },
+    {
+     "node": "jobs.usage",
+     "access": "readwrite",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 71,
+       "match": "MATCH (o:Organization)-[:HAD_USAGE]->(u:Usage)"
+      },
+      {
+       "file": "application/apis/atlas-jobs/src/jobs/usage_report.rs",
+       "line": 184,
+       "match": "SET u.reportedAt = datetime()"
+      }
+     ]
+    }
+   ],
+   "evidence": [
+    {
+     "file": "application/database/migrations/033_data_api.cypher",
+     "line": 15,
+     "match": "CREATE CONSTRAINT usage_id"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "metering"
     }
    ]
   },
@@ -11065,6 +12304,17 @@
        "file": "application/apis/atlas-api/src/mcp/mod.rs",
        "line": 234,
        "match": "skills::achievement::list_achievements(self.state()"
+      }
+     ]
+    },
+    {
+     "node": "data-api.stats",
+     "access": "read",
+     "evidence": [
+      {
+       "file": "application/apis/atlas-data-api/src/stats.rs",
+       "line": 27,
+       "match": "pub const COUNTED"
       }
      ]
     }
@@ -13924,6 +15174,66 @@
      "match": "CREATE (p)-[:HAS_API_KEY]->(k:ApiKey"
     }
    ]
+  },
+  {
+   "from": "person",
+   "to": "organization",
+   "label": "MEMBER_OF",
+   "kind": "relationship",
+   "cardinality": "many-to-many",
+   "fields": [
+    "role",
+    "since"
+   ],
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/organizations/mod.rs",
+     "line": 107,
+     "match": "MERGE (o:Organization {{key: $key}})"
+    }
+   ]
+  },
+  {
+   "from": "organization",
+   "to": "organization-key",
+   "label": "HAS_API_KEY",
+   "kind": "relationship",
+   "cardinality": "one-to-many",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/organizations/mod.rs",
+     "line": 325,
+     "match": "CREATE (o)-[:HAS_API_KEY]->(k:OrganizationKey"
+    }
+   ]
+  },
+  {
+   "from": "organization-key",
+   "to": "usage",
+   "label": "USED",
+   "kind": "relationship",
+   "cardinality": "one-to-many",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 41,
+     "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+    }
+   ]
+  },
+  {
+   "from": "organization",
+   "to": "usage",
+   "label": "HAD_USAGE",
+   "kind": "relationship",
+   "cardinality": "one-to-many",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/keys.rs",
+     "line": 41,
+     "match": "MERGE (u:Usage {id: k.id + '@' + $hour})"
+    }
+   ]
   }
  ],
  "boundaries": [
@@ -13936,7 +15246,8 @@
     "business-app",
     "soulmates-app",
     "mail-senders",
-    "agents"
+    "agents",
+    "org-clients"
    ],
    "description": "The three apps run in people's browsers (their files come from S3 through the CDNs), people's agents call the MCP server, and anyone can email the domain."
   },
@@ -13964,13 +15275,14 @@
     "cdn",
     "cdn-business",
     "cdn-soulmates",
-    "ses"
+    "ses",
+    "cdn-data"
    ],
    "description": "Reachable from anywhere: DNS, the CloudFront distributions behind the WAF, and SES inbound mail.",
    "evidence": [
     {
      "file": "application/infrastructure/website_hosting.tf",
-     "line": 180,
+     "line": 230,
      "match": "resource \"aws_cloudfront_distribution\" \"cdn\" {"
     },
     {
@@ -13986,18 +15298,19 @@
    "kind": "trust",
    "parent": "aws",
    "nodes": [
-    "api"
+    "api",
+    "data-api"
    ],
-   "description": "The API's function URL needs AWS_IAM auth, and only the CloudFront distributions may invoke it, so every request passes the WAF first.",
+   "description": "The api's and the data API's function URLs need AWS_IAM auth, and only the CloudFront distributions may invoke them, so every request passes the WAF first.",
    "evidence": [
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 69,
+     "line": 71,
      "match": "authorization_type = \"AWS_IAM\""
     },
     {
      "file": "application/infrastructure/api_lambda.tf",
-     "line": 80,
+     "line": 82,
      "match": "resource \"aws_lambda_permission\" \"api_url\" {"
     }
    ]
@@ -14017,7 +15330,8 @@
     "sms",
     "bedrock",
     "budget",
-    "cognito"
+    "cognito",
+    "usage-schedule"
    ],
    "description": "No public way in: reached through IAM roles and resource policies, or by browsers with presigned URLs."
   },
@@ -14105,6 +15419,16 @@
    "kind": "architecture"
   },
   {
+   "id": "data-api",
+   "file": "documentation/architecture/data_api.md",
+   "kind": "architecture"
+  },
+  {
+   "id": "metering",
+   "file": "documentation/architecture/metering.md",
+   "kind": "architecture"
+  },
+  {
    "id": "data-model",
    "file": "documentation/data_model/data_model.md",
    "kind": "data-model"
@@ -14147,6 +15471,11 @@
   {
    "id": "adr-agent-access",
    "file": "documentation/architecture/ADRs/agent_and_company_access.md",
+   "kind": "decision"
+  },
+  {
+   "id": "adr-data-api",
+   "file": "documentation/architecture/ADRs/data_api.md",
    "kind": "decision"
   },
   {

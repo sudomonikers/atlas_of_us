@@ -39,7 +39,7 @@ const TIMEOUT_MS = 15_000;
 //none in time, is sent once more, since a connection can die while a tab is in the background. POSTs never are.
 //A request refused with a 401 because its token ran out is sent again with the next one, from refresh.
 //CloudFront signs requests to the api, and a signed request needs the hash of its body
-export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const token = readToken(TOKEN_KEY);
   let res = await send(method, path, body, token);
   if (res.status === 401 && token) {
@@ -52,7 +52,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
-async function send(method: 'GET' | 'POST', path: string, body: unknown, token: string | null) {
+async function send(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, token: string | null) {
   const payload = body === undefined ? '' : JSON.stringify(body);
   const init: RequestInit = {
     method,

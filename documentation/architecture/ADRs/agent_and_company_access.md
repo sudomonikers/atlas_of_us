@@ -1,9 +1,10 @@
 # ADR: Agent and company access through MCP, API keys and consented data offers
 
-**Status:** Accepted for product 1, 3 Dec 2026. Products 2 and 3 are proposed.
+**Status:** Accepted for products 1 and 2, 3 Dec 2026. Product 3 is proposed.
 **Where it lives:** `application/apis/atlas-api/src/mcp/` (the MCP server), `application/apis/atlas-api/src/auth/`
 (keys), the `/mcp` behavior in `application/infrastructure/website_hosting.tf`, and the Credits page in
-`application/ui/atlas-of-us-ui/src/credits/`. How it works is in `../mcp.md`.
+`application/ui/atlas-of-us-ui/src/credits/`. How it works is in `../mcp.md`. Product 2 is the data API, decided in
+`data_api.md` and described in `../data_api.md`.
 
 ## Context
 Two groups want to reach Atlas data from outside the UI:
@@ -58,10 +59,14 @@ A person connects their own agents to their own data, and the agents read it.
   with the person, the credential and the tool, which shows how agents use the Atlas.
 
 ### 2. Companies querying reference and aggregate data
-- **Company accounts** with their own keys, on a Stripe price of their own.
-- **Versioned routes under `/v1`,** metered per call through the credits module, with a rate limit on each key.
-- **Data:** the occupation, skill and ability models, the ontology, and population statistics. A statistic covers at least a
-  minimum number of people, so no individual can be picked out.
+A service of its own at data.atlas-of-us.com, decided in `data_api.md`.
+
+- **Organizations are the accounts,** approved by an admin, each with its own keys.
+- **Versioned routes under `/v1`, and MCP,** billed per call on a metered Stripe price with a free monthly allowance,
+  with a rate limit on each key.
+- **Data:** the occupation, skill, topic and ability models, organizations, and population statistics. A group under
+  20 people is held back and counts are rounded to the nearest 5, so no individual can be picked out. People are paid
+  for their data in product 3 alone.
 
 ### 3. Consented data offers
 Companies send their questions into the Atlas, and individual data stays there until each person agrees to share it.
@@ -112,5 +117,5 @@ FCRA, state privacy and data broker laws, and the terms for buyers.
 
 ## Open questions
 - What a call costs for each product, and whether API calls draw from the existing credits or a balance of their own.
-- The minimum group size for statistics and match counts.
+- The minimum group size for match counts in product 3.
 - Whether offers used for hiring are allowed at all, or excluded in the terms to keep the Atlas outside the FCRA.

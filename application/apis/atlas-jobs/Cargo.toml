@@ -25,6 +25,10 @@ aws-sdk-bedrockruntime = { version = "1", default-features = false, features = [
 aws-sdk-s3 = { version = "1.152.0", default-features = false, features = ["rt-tokio", "legacy-https-client"] }
 base64 = "0.22"
 
+# Stripe, for the hourly usage report of the data API
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+
 # Lambda (invoked asynchronously with one job or event)
 lambda_runtime = "1.4.0"
 

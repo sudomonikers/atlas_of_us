@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { ATLAS, login } from './api';
 import { COUNTRIES, typedPhone } from './countries';
 
-//signing in with an Atlas account: the same phone and password as on atlas-of-us.com
-export default function Login() {
+//signing in with an Atlas account: the same phone and password as on atlas-of-us.com. Each page says what logging in
+//is for there, with `title` and `lead`
+export default function Login({ title, lead }: { title: string; lead: string }) {
   const [iso, setIso] = useState('US');
   const [phone, setPhone] = useState(''); //the number without its country code, as shown
   const [password, setPassword] = useState('');
@@ -25,8 +26,8 @@ export default function Login() {
 
   return (
     <form className="card login" onSubmit={submit}>
-      <h2>Log in to see the work you're closest to</h2>
-      <p className="muted">Use your Atlas Of Us account. Your skills, knowledge, abilities and personality come with it.</p>
+      <h2>{title}</h2>
+      <p className="muted">{lead}</p>
       <div className="field">
         <label htmlFor="phone">Phone</label>
         <div className="phone">

@@ -20,6 +20,8 @@ const VERSION: &str = "2025-03-31.basil"; //the api version the shapes below are
 //the lookup keys of the prices on sale
 pub const PACK: &str = "credits_pack";
 pub const SUBSCRIPTION: &str = "unlimited_monthly";
+//the metered price organizations pay per call to the data API on (documentation/architecture/data_api.md)
+pub const API_CALLS: &str = "api_calls";
 
 //how long the prices are kept before they're read from Stripe again, so a change there shows within it
 const PRICES_FOR: Duration = Duration::from_secs(600);
@@ -82,14 +84,22 @@ pub struct CheckoutSession {
 #[derive(Deserialize)]
 struct LineItem {
     quantity: Option<i64>,
-    price: Option<Price>,
+    price: Option<LineItemPrice>,
+}
+
+//what a line item's price says about credits. A line item can be at any price, such as the data API's metered one,
+//which has no unit amount, so only the metadata is read
+#[derive(Deserialize)]
+struct LineItemPrice {
+    #[serde(default)]
+    metadata: HashMap<String, String>,
 }
 
 impl CheckoutSession {
     //how many credits it bought, from the prices it was paid at, whatever they say now
     pub fn credits(&self) -> i64 {
         self.line_items.iter().flat_map(|l| &l.data)
-            .map(|i| i.quantity.unwrap_or(1) * i.price.as_ref().and_then(Price::credits).unwrap_or(0))
+            .map(|i| i.quantity.unwrap_or(1) * i.price.as_ref().and_then(|p| p.metadata.get("credits")?.parse().ok()).unwrap_or(0))
             .sum()
     }
 }
@@ -103,6 +113,7 @@ pub struct Subscription {
 
 #[derive(Deserialize)]
 struct Item {
+    id: String,
     current_period_end: i64,
 }
 
@@ -110,6 +121,11 @@ impl Subscription {
     //when what they've paid for runs out, in unix seconds
     pub fn period_end(&self) -> Option<i64> {
         self.items.data.iter().map(|i| i.current_period_end).max()
+    }
+
+    //the subscription's first item, which a subscription to one price has alone
+    pub fn item(&self) -> Option<&str> {
+        self.items.data.first().map(|i| i.id.as_str())
     }
 
     //whether it's still being paid for
@@ -206,8 +222,39 @@ impl Stripe {
 
     //Stripe's page for managing or canceling a subscription
     pub async fn portal(&self, customer: &str) -> Result<String, BoxError> {
-        let form = [("customer", customer.to_string()), ("return_url", format!("{}/credits", self.app_url))];
+        self.portal_to(customer, &format!("{}/credits", self.app_url)).await
+    }
+
+    //Stripe's page for managing billing, coming back to `return_url`
+    pub async fn portal_to(&self, customer: &str, return_url: &str) -> Result<String, BoxError> {
+        let form = [("customer", customer.to_string()), ("return_url", return_url.to_string())];
         let portal: Portal = self.send(self.http.post(format!("{API}/billing_portal/sessions")).form(&form)).await?;
         Ok(portal.url)
+    }
+
+    //the metered price for data API calls, by its lookup key. Its tiers, the first of them free, are set in Stripe
+    async fn api_calls_price(&self) -> Result<String, BoxError> {
+        #[derive(Deserialize)]
+        struct Id { id: String }
+        let found: List<Id> = self.send(self.http.get(format!("{API}/prices"))
+            .query(&[("lookup_keys[]", API_CALLS), ("active", "true")])).await?;
+        Ok(found.data.into_iter().next().ok_or_else(|| format!("no active price has the lookup key {API_CALLS}"))?.id)
+    }
+
+    //a checkout that subscribes an organization to the metered price, tied to it by client_reference_id. A metered
+    //price takes no quantity, and charges nothing until usage is reported. Stripe sends them back to `back`, with
+    //?checkout= on success
+    pub async fn create_organization_checkout(&self, organization_id: &str, customer: Option<&str>, back: &str) -> Result<CheckoutSession, BoxError> {
+        let mut form = vec![
+            ("mode", "subscription".to_string()),
+            ("line_items[0][price]", self.api_calls_price().await?),
+            ("client_reference_id", organization_id.to_string()),
+            ("success_url", format!("{back}?checkout={{CHECKOUT_SESSION_ID}}")),
+            ("cancel_url", back.to_string()),
+        ];
+        if let Some(customer) = customer {
+            form.push(("customer", customer.to_string()));
+        }
+        self.send(self.http.post(format!("{API}/checkout/sessions")).form(&form)).await
     }
 }
