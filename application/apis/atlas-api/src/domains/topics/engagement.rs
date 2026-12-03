@@ -149,6 +149,6 @@ pub async fn person_topics(graph: &Graph, person_id: &str) -> Result<Vec<PersonT
 }
 
 //the topics the logged in user has placed themselves on, for My Knowledge
-async fn list_engagements(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<PersonTopic>>, (StatusCode, String)> {
+pub(crate) async fn list_engagements(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<PersonTopic>>, (StatusCode, String)> {
     Ok(Json(person_topics(&state.graph, &user.person_id).await?))
 }

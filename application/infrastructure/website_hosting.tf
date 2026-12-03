@@ -159,6 +159,24 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   EOT
 }
 
+# agents send their API key or Cognito token as `Authorization: Bearer`, and CloudFront signs its requests to the
+# api in Authorization (origin access control). This moves the caller's bearer into x-atlas-token, where the api reads it
+resource "aws_cloudfront_function" "mcp_auth" {
+  name    = "atlas-of-us-mcp-auth"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var request = event.request;
+      var auth = request.headers['authorization'];
+      if (auth && auth.value.indexOf('Bearer ') === 0) {
+        request.headers['x-atlas-token'] = { value: auth.value.substring(7).trim() };
+      }
+      return request;
+    }
+  EOT
+}
+
 resource "aws_cloudfront_distribution" "cdn" {
   depends_on          = [aws_acm_certificate_validation.cert]
   enabled             = true
@@ -225,6 +243,23 @@ resource "aws_cloudfront_distribution" "cdn" {
     compress                 = true
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+  }
+
+  # the MCP server for people's agents (documentation/architecture/mcp.md)
+  ordered_cache_behavior {
+    path_pattern             = "/mcp"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "api-lambda-origin"
+    viewer_protocol_policy   = "https-only"
+    compress                 = true
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.mcp_auth.arn
+    }
   }
 
   # shared profile links. The api answers with a preview card for sites that don't run javascript, then sends people to /u/

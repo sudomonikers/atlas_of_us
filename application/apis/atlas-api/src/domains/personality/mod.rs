@@ -8,7 +8,7 @@ use tower_http::request_id::RequestId;
 
 use crate::{auth::AuthUser, helpers::jobs::{BoxError, queue}, state::AppState};
 
-mod report;
+pub(crate) mod report;
 
 pub fn router() -> Router<AppState> {
     Router::new()

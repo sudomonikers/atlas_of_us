@@ -27,7 +27,7 @@ pub struct TimelineSkill {
 }
 
 //the logged in user's timeline, the skill they started earliest first
-async fn timeline(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<TimelineSkill>>, (StatusCode, String)> {
+pub(crate) async fn timeline(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<TimelineSkill>>, (StatusCode, String)> {
     let mut rows = state.graph.execute(query("
         MATCH (p:Person {id: $personId})-[a:ACHIEVED]->(l:DreyfusLevel)<-[:HAS_LEVEL]-(s:Skill)
         WITH s, l.rank AS rank, coalesce(a.achievedOn, date(a.recordedAt)) AS on

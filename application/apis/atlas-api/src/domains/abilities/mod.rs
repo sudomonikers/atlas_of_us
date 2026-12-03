@@ -2,16 +2,16 @@
 //People record readings of measurements, and each reading's percentile is worked out from the norms when it's read.
 //Where they stand on each ability is worked out from those, see abilities.rs. The Atlas's own tests are compared with
 //Atlas users, see community.rs. See documentation/architecture/abilities.md
-mod abilities;
+pub(crate) mod abilities;
 mod anatomy;
 mod community;
 mod conditions;
 mod ideas;
 mod impairments;
-mod me;
+pub(crate) mod me;
 mod norms;
 mod search;
-mod summary;
+pub(crate) mod summary;
 
 pub use abilities::{person_abilities, person_conditions_and_impairments, ConditionOrImpairment, PersonAbility, ABILITY_NEEDS_BODY};
 pub use summary::person_summary;

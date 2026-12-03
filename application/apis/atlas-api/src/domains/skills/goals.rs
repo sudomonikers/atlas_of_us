@@ -41,7 +41,7 @@ pub struct Goal {
 }
 
 //the logged in user's goals: the ones still to reach first, soonest date first, then the ones they've reached
-async fn goals(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Goal>>, (StatusCode, String)> {
+pub(crate) async fn goals(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Goal>>, (StatusCode, String)> {
     let [skills, topics, traits, abilities] = requirements("goal");
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}})-[g:WANTS_TO_REACH]->(goal:DreyfusLevel)<-[:HAS_LEVEL]-(s:Skill)

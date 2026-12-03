@@ -2,7 +2,7 @@ use axum::{
     Json, Router,
     extract::{FromRequestParts, OptionalFromRequestParts, State},
     http::{StatusCode, request::Parts},
-    routing::{get, patch, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use neo4rs::query;
@@ -15,6 +15,7 @@ use config::{CONFIG_COLUMNS, Config};
 pub mod cognito;
 use cognito::Tokens;
 pub mod phone_code;
+pub mod api_keys;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -28,9 +29,11 @@ pub fn router() -> Router<AppState> {
         .route("/me", get(me))
         .route("/public", put(set_public))
         .route("/config", patch(config::update_config))
+        .route("/keys", get(api_keys::list).post(api_keys::create))
+        .route("/keys/{id}", delete(api_keys::revoke))
 }
 
-const TOKEN_HEADER: &str = "x-atlas-token";
+pub const TOKEN_HEADER: &str = "x-atlas-token";
 
 //the logged in user. Add it as a handler argument to require a valid token: a Cognito access token from the
 //accounts pool (cognito.rs), sent in x-atlas-token, since CloudFront signs its requests to the api in Authorization

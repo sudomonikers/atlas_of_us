@@ -228,6 +228,24 @@ async fn settle_pending(state: &AppState, person_id: &str) {
     }
 }
 
+//whether they're subscribed now, for what only the subscription gives, such as their agents reading their Atlas. A
+//subscription whose paid period has ended is checked with Stripe first, so one that renewed still counts
+pub async fn subscribed(state: &AppState, person_id: &str) -> Result<bool, (StatusCode, String)> {
+    settle_pending(state, person_id).await;
+    let mut rows = state.graph.execute(query("
+        MATCH (p:Person {id: $personId})
+        RETURN coalesce(p.subscribedUntil > datetime(), false) AS subscribed
+    ").param("personId", person_id)).await.map_err(internal)?;
+    match rows.next().await.map_err(internal)? {
+        Some(row) => row.get("subscribed").map_err(internal),
+        None => Ok(false),
+    }
+}
+
+//what someone without a subscription is told when they ask for agent access
+pub const AGENTS_NEED_SUBSCRIPTION: &str =
+    "Connecting your agents comes with the Unlimited subscription. Subscribe on the Credits page, then make a key.";
+
 //spends a credit on a premium feature, unless they're subscribed, and marks it asked for. `feature` is the prefix of
 //the feature's properties on the Person, such as abilitiesSummary: this sets <feature>AskedAt, and <feature>Charged
 //when a credit was spent, so refund can give it back. Out of credits is a 402

@@ -124,7 +124,7 @@ async fn network(graph: &Graph, me: &str) -> Result<Network, Failure> {
     })
 }
 
-async fn get_network(State(state): State<AppState>, user: AuthUser) -> Result<Json<Network>, Failure> {
+pub(crate) async fn get_network(State(state): State<AppState>, user: AuthUser) -> Result<Json<Network>, Failure> {
     Ok(Json(network(&state.graph, &user.person_id).await?))
 }
 

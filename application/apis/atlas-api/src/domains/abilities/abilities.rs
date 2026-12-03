@@ -235,7 +235,7 @@ pub async fn refresh(state: &AppState, person_id: &str) -> Result<Vec<Ability>, 
 }
 
 //every ability, with where the logged in user stands on it and what that comes from
-async fn abilities(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Ability>>, (StatusCode, String)> {
+pub(crate) async fn abilities(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Ability>>, (StatusCode, String)> {
     Ok(Json(refresh(&state, &user.person_id).await?))
 }
 

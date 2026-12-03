@@ -52,6 +52,18 @@ number has one, holding the last code sent to it.
 (:PhoneCode {phone: "+15555550123", code: "482913", expiresAt: datetime() + duration({minutes: 10}), tries: 0})
 ```
 
+A person's agents read their Atlas through the MCP server (`documentation/architecture/mcp.md`) with an API key the
+person makes. The key itself is shown to them once; its ApiKey holds a SHA-256 hash of it, which is how the api finds
+the key a call presents. Revoking a key deletes its ApiKey.
+
+| Label | Key properties | What it is |
+|---|---|---|
+| ApiKey | `id`, `hash` (unique), `name`, `prefix` (the key's first characters, to tell keys apart), `createdAt`, `lastUsedAt` | A key one of their agents calls with |
+
+```cypher
+(andrew)-[:HAS_API_KEY]->(:ApiKey {id: "5d1e...", name: "Claude Code on my laptop", prefix: "atlas_sk_7Hq2", createdAt: datetime()})
+```
+
 ### Personality Graph
 We model a person's personality with the Big Five: Openness, Conscientiousness, Extraversion, Agreeableness and
 Neuroticism, each split into six facets as defined by the IPIP-NEO. There is one static node per facet, and a person's

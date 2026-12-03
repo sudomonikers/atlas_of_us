@@ -209,7 +209,7 @@ fn summary(kept: Kept, input: &str, placed: usize) -> Result<Summary, (StatusCod
 }
 
 //the logged in user's summary, and where it's at
-async fn get_summary(State(state): State<AppState>, user: AuthUser) -> Result<Json<Summary>, (StatusCode, String)> {
+pub(crate) async fn get_summary(State(state): State<AppState>, user: AuthUser) -> Result<Json<Summary>, (StatusCode, String)> {
     let (input, placed) = gather(&state, &user.person_id).await?;
     let input = serde_json::to_string(&input).map_err(internal)?;
     Ok(Json(summary(kept(&state.graph, &user.person_id).await?, &input, placed)?))

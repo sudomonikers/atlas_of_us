@@ -49,7 +49,7 @@ text <<'EOF'
 This is the big one. Most of the app is inside the data. The core idea is that this is a graph database with a huge monstrous-level graph database containing many sub graphs. All that a human can be in contained within this data, as well as all that many many different people are. Because all the data is so interwoven, this is a monolithic database. The rest of this document is broken up into explanations of the various sub graphs and their individual business rules. After each sub graph explanation will be a section on how the various subgraphs interact.
 
 ## Ids
-Every node or relationship referred to from outside the database (in a login token, the UI, a URL, a job or an event) has an `id`: a uuid set when it's created, unique for its label. Seeded nodes are matched on their natural key, such as a trait's `name`, and keep their `id` when the seed is re-run.
+Every node or relationship referred to from outside the database (in the UI, a URL, a job or an event) has an `id`: a uuid set when it's created, unique for its label. Seeded nodes are matched on their natural key, such as a trait's `name`, and keep their `id` when the seed is re-run.
 EOF
 
 text <<'EOF'
@@ -59,6 +59,10 @@ The following sections are the core graphs related to all a human can be individ
 CREATE (andrew:Person {id: "0b6f3c1e-2d4a-4c8e-9f1a-7e5d2b8c4a10", name: "Andrew Link", username: "sudomoniker"});
 CREATE (lulu:Person {id: "9c2e7a4b-5f1d-4e3a-8b6c-1d0f9e8a7b23", name: "Lulu Li", username: "lzy7717"});
 ```
+
+A Person with an account signs in as a user in the Atlas's Cognito user pool (`infrastructure/cognito.tf`), which holds
+their password. `cognitoSub` (unique) is that user's `sub`, the subject of every access token they're given, and is how
+the api finds who's calling.
 
 A Person's settings in the app are on their PersonConfig, made the first time they change one. A setting that isn't there is at its default, false.
 
@@ -85,15 +89,28 @@ anything. Each Stripe checkout they start is a Checkout, with `settledAt` once w
 (andrew)-[:CHECKED_OUT]->(:Checkout {id: "cs_test_a1B2c3", kind: "pack", settledAt: datetime()})
 ```
 
-A person signs up with a one-time code texted to their phone. The code is on a PhoneCode for the number, which stands on
-its own and is deleted when the account is made. Each number has one, holding the last code sent to it.
+A person signs up, and resets a forgotten password, with a one-time code texted to their phone. The code is on a
+PhoneCode for the number, which stands on its own and is deleted when the account is made or the password reset. Each
+number has one, holding the last code sent to it.
 
 | Label | Key properties | What it is |
 |---|---|---|
-| PhoneCode | `phone` (unique, +E.164), `code`, `expiresAt`, `tries` (wrong codes entered), `sentAt`, `dayStart`, `sendsToday` | The code that shows a person has the phone they're signing up with |
+| PhoneCode | `phone` (unique, +E.164), `code`, `expiresAt`, `tries` (wrong codes entered), `sentAt`, `dayStart`, `sendsToday` | The code that shows a person has the phone they're signing up or resetting a password with |
 
 ```cypher
 (:PhoneCode {phone: "+15555550123", code: "482913", expiresAt: datetime() + duration({minutes: 10}), tries: 0})
+```
+
+A person's agents read their Atlas through the MCP server (`documentation/architecture/mcp.md`) with an API key the
+person makes. The key itself is shown to them once; its ApiKey holds a SHA-256 hash of it, which is how the api finds
+the key a call presents. Revoking a key deletes its ApiKey.
+
+| Label | Key properties | What it is |
+|---|---|---|
+| ApiKey | `id`, `hash` (unique), `name`, `prefix` (the key's first characters, to tell keys apart), `createdAt`, `lastUsedAt` | A key one of their agents calls with |
+
+```cypher
+(andrew)-[:HAS_API_KEY]->(:ApiKey {id: "5d1e...", name: "Claude Code on my laptop", prefix: "atlas_sk_7Hq2", createdAt: datetime()})
 ```
 EOF
 

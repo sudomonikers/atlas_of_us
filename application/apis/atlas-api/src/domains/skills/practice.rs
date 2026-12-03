@@ -58,7 +58,7 @@ fn flag(row: &Row, plateau_before: NaiveDate) -> Option<&'static str> {
 
 //every skill the logged in user is on with how much they practice it, the most practiced first, then the ones they
 //haven't said about
-async fn practice(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Practice>>, (StatusCode, String)> {
+pub(crate) async fn practice(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Practice>>, (StatusCode, String)> {
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}})-[a:ACHIEVED]->(l:DreyfusLevel)<-[:HAS_LEVEL]-(s:Skill)
         WHERE {}

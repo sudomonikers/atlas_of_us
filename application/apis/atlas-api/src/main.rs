@@ -11,6 +11,7 @@ mod credits;
 mod achievements;
 mod resume;
 mod social;
+mod mcp;
 
 use axum::{
     Json, Router,
@@ -114,6 +115,7 @@ async fn main() {
         .nest("/api/credits", credits::router())
         .nest("/api/resume", resume::router())
         .nest("/api/social", social::router())
+        .nest("/mcp", mcp::router(state.clone()))
         .route("/share/{username}", get(profile::share_page))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http()

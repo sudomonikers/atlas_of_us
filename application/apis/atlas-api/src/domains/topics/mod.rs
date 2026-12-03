@@ -2,7 +2,7 @@
 //linked by HAS_LEVEL. How topics are searched for, asked for and filled is described in
 //documentation/architecture/topics.md
 pub mod collections;
-mod engagement;
+pub(crate) mod engagement;
 mod quiz;
 
 use std::collections::HashMap;
@@ -132,7 +132,7 @@ const RRF_K: f64 = 60.0;
 
 #[derive(Deserialize)]
 pub struct SearchParams {
-    q: String,
+    pub q: String,
 }
 
 //the topics closest to what was typed, by name and alias and by meaning, each with its broader topics

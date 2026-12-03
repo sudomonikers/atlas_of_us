@@ -7,6 +7,7 @@ import { Nav } from '../shared_components/nav';
 import { brownRed, comic, gunmetal, ivory } from '../shared_components/palette';
 import { Thinking } from '../shared_components/thinking';
 import { checkout, confirm, manage, price, useCredits, type Kind } from './api';
+import { ApiKeys } from './api_keys';
 
 //what credits buy, so far
 const FEATURES = [
@@ -130,6 +131,8 @@ export default function Credits() {
               <p style={styles.small}>Payments go through Stripe. Your card details never reach me.</p>
             </section>
           )}
+
+          <ApiKeys subscribed={!!subscribed} canSubscribe={!!sale} />
         </>
       )}
 

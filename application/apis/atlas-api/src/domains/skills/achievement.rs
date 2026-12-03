@@ -208,7 +208,7 @@ pub async fn person_skills(graph: &Graph, person_id: &str) -> Result<Vec<PersonS
 }
 
 //the skills the logged in user has placed themselves on, for My Skills
-async fn list_achievements(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<PersonSkill>>, (StatusCode, String)> {
+pub(crate) async fn list_achievements(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<PersonSkill>>, (StatusCode, String)> {
     Ok(Json(person_skills(&state.graph, &user.person_id).await?))
 }
 
@@ -324,7 +324,7 @@ pub(super) fn requirements(level: &str) -> [String; 4] {
 }
 
 //the next level of every ready skill the logged in user is on below Expert, for My Skills
-async fn next_steps(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<NextStep>>, (StatusCode, String)> {
+pub(crate) async fn next_steps(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<NextStep>>, (StatusCode, String)> {
     let [skills, topics, traits, abilities] = requirements("next");
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}})-[:ACHIEVED]->(at:DreyfusLevel)<-[:HAS_LEVEL]-(s:Skill {{status: 'ready'}})
@@ -379,7 +379,7 @@ const SUGGESTIONS: i64 = 20;
 //the skills the logged in user probably has, most essential first. A level they're at needs every requirement written
 //on it and the levels below it, each at the level of it written on the highest of those. Skills they've placed
 //themselves on, or said they don't have, aren't suggested
-async fn suggestions(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Suggestion>>, (StatusCode, String)> {
+pub(crate) async fn suggestions(State(state): State<AppState>, user: AuthUser) -> Result<Json<Vec<Suggestion>>, (StatusCode, String)> {
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}})
         CALL (p) {{

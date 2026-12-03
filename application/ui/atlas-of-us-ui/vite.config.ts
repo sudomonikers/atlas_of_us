@@ -7,5 +7,5 @@ const api = process.env.ATLAS_API ?? 'http://localhost:3000'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { '/api': api, '/share': api } },
+  server: { proxy: { '/api': api, '/share': api, '/mcp': api } },
 })

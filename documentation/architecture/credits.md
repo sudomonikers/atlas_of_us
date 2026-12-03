@@ -15,7 +15,8 @@ Your results, the **personality report** on My Personality, and **importing a re
 ## Getting credits
 - **Every account starts with 3.**
 - **A pack** adds a set number of credits, which never run out.
-- **A subscription** is unlimited use for as long as it's paid. While it's paid, premium features spend nothing.
+- **A subscription** is unlimited use for as long as it's paid. While it's paid, premium features spend nothing, and
+  the person's own agents can read their Atlas (see `mcp.md`).
 - **What's for sale is set up in Stripe.** The pack and the subscription are the active prices with the lookup keys
   `credits_pack` and `unlimited_monthly`, and the pack's price has how many credits it is in its `credits` metadata.
   A price is changed by making a new one in Stripe and moving the lookup key to it, with nothing to deploy. A pack

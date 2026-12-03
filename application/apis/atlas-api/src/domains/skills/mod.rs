@@ -1,11 +1,11 @@
 //Skills Graph: Skill nodes with 5 Dreyfus levels linked by HAS_LEVEL / NEXT_LEVEL. How skills are searched for, asked
 //for and filled is described in documentation/architecture/skills.md
-mod achievement;
+pub(crate) mod achievement;
 mod feelings;
-mod goals;
+pub(crate) mod goals;
 mod personality_fits;
-mod practice;
-mod timeline;
+pub(crate) mod practice;
+pub(crate) mod timeline;
 
 use std::collections::HashMap;
 
@@ -142,7 +142,7 @@ const RRF_K: f64 = 60.0;
 
 #[derive(Deserialize)]
 pub struct SearchParams {
-    q: String,
+    pub q: String,
 }
 
 //the skills closest to what was typed, by name and alias and by meaning, each with its broader skills

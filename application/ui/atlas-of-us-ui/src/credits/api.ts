@@ -73,3 +73,22 @@ export const canSpend = (b: Balance | undefined) => !b || !!b.subscribed_until |
 
 //what a premium feature's button says it costs
 export const cost = (b: Balance | undefined) => (b?.subscribed_until ? '' : ' · 1 credit');
+
+/* ---------------------------------------------------------------------------------------------
+ * API keys, which connect a person's own agents to the Atlas's MCP server at /mcp
+ * ------------------------------------------------------------------------------------------- */
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string; //the key's first characters, to tell keys apart
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export const getKeys = () => request<ApiKey[]>('GET', '/auth/keys');
+
+//makes a key, and gives back the key itself: the one time it's seen
+export const makeKey = (name: string) => request<{ key: string; api_key: ApiKey }>('POST', '/auth/keys', { name });
+
+export const revokeKey = (id: string) => request<void>('DELETE', `/auth/keys/${id}`);

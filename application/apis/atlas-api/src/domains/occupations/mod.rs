@@ -122,7 +122,7 @@ pub struct OccupationRef {
 
 #[derive(Deserialize)]
 pub struct SearchParams {
-    q: String,
+    pub q: String,
 }
 
 const SEARCH_RESULTS: usize = 12;
@@ -133,7 +133,7 @@ const SEARCH_MIN_SCORE: f64 = 0.6;
 const RRF_K: f64 = 60.0;
 
 //the occupations closest to what was typed, by title and other titles and by meaning
-async fn search(State(state): State<AppState>, Query(params): Query<SearchParams>) -> Result<Json<Vec<OccupationRef>>, (StatusCode, String)> {
+pub(crate) async fn search(State(state): State<AppState>, Query(params): Query<SearchParams>) -> Result<Json<Vec<OccupationRef>>, (StatusCode, String)> {
     let q = params.q.trim();
     if q.is_empty() {
         return Ok(Json(Vec::new()));
@@ -280,7 +280,7 @@ pub struct Closest {
 const CLOSEST: i64 = 40;
 
 //every occupation, closest to the logged in user first
-async fn closest(State(state): State<AppState>, user: AuthUser) -> Result<Json<Closest>, (StatusCode, String)> {
+pub(crate) async fn closest(State(state): State<AppState>, user: AuthUser) -> Result<Json<Closest>, (StatusCode, String)> {
     let mut rows = state.graph.execute(query("
         MATCH (p:Person {id: $personId})
         RETURN COUNT { (p)-[:ENGAGES_TOPIC]->() } AS topics,
@@ -394,7 +394,7 @@ pub struct Occupation {
 
 //an occupation with everything it takes, most important first, and its physical demands, most often first. For a
 //logged in user, each requirement has their own level and score, and each frequent demand what they've noted it strains
-async fn get_occupation(State(state): State<AppState>, user: Option<AuthUser>, Path(id): Path<String>) -> Result<Json<Occupation>, (StatusCode, String)> {
+pub(crate) async fn get_occupation(State(state): State<AppState>, user: Option<AuthUser>, Path(id): Path<String>) -> Result<Json<Occupation>, (StatusCode, String)> {
     let person_id = user.map(|u| u.person_id).unwrap_or_default();
     let mut rows = state.graph.execute(query(&format!("
         MATCH (o:Occupation {{id: $id}})

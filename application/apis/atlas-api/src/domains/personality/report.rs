@@ -90,7 +90,7 @@ fn report_state(kept: Kept) -> Result<ReportState, (StatusCode, String)> {
 }
 
 //the logged in user's report, and where it's at
-async fn get_report(State(state): State<AppState>, user: AuthUser) -> Result<Json<ReportState>, (StatusCode, String)> {
+pub(crate) async fn get_report(State(state): State<AppState>, user: AuthUser) -> Result<Json<ReportState>, (StatusCode, String)> {
     Ok(Json(report_state(kept(&state.graph, &user.person_id).await?)?))
 }
 
