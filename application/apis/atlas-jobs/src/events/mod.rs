@@ -1,8 +1,6 @@
 //the Atlas event bus (infrastructure/events.tf). Every module publishes what happened to its sub-graph, and each module
 //that reacts has its own rule, which invokes this worker. Events are thin: they name the nodes it happened to, and
 //consumers read the graph for the rest
-use std::env;
-
 use atlas_shared::events::Bus;
 use neo4rs::Graph;
 use serde::Deserialize;
@@ -23,6 +21,23 @@ pub struct Event {
     detail_type: String,
     detail: Value,
 }
+
+//every handler, by the source and type of the event it reacts to, matching the rules in infrastructure/events.tf. A local
+//atlas-jobs runs each one an event matches, as the rules do on AWS
+pub const HANDLERS: &[(&str, &str, &str)] = &[
+    ("SkillFillRequested-Skills", "atlas.skills", "SkillFillRequested"),
+    ("SkillFilled-Skills", "atlas.skills", "SkillFilled"),
+    ("SkillFilled-Personality", "atlas.skills", "SkillFilled"),
+    ("SkillFilled-Abilities", "atlas.skills", "SkillFilled"),
+    ("SkillFilled-Topics", "atlas.skills", "SkillFilled"),
+    ("TopicFillRequested-Topics", "atlas.topics", "TopicFillRequested"),
+    ("TopicFillRequested-Quiz", "atlas.topics", "TopicFillRequested"),
+    ("ConditionAdded-Abilities", "atlas.abilities", "ConditionAdded"),
+    ("OccupationCreated-Abilities", "atlas.occupations", "OccupationCreated"),
+    ("OccupationCreated-Topics", "atlas.occupations", "OccupationCreated"),
+    ("OccupationCreated-Skills", "atlas.occupations", "OccupationCreated"),
+    ("OccupationCreated-Personality", "atlas.occupations", "OccupationCreated"),
+];
 
 //every job that reacts to an event has its own rule, named <event>-<module> (infrastructure/events.tf), which names its
 //handler. Events can arrive more than once, so every handler is safe to run twice. Handlers handle their own
@@ -49,7 +64,8 @@ pub async fn handle(graph: &Graph, handler: &str, event: Value) {
     }
 }
 
-//the bus handlers publish to, after the graph write each event describes. Without EVENT_BUS_NAME events are logged instead
+//the bus handlers publish to, after the graph write each event describes. Without EVENT_BUS_URL or EVENT_BUS_NAME events
+//are logged instead
 pub fn bus(config: &aws_config::SdkConfig) -> Option<Bus> {
-    env::var("EVENT_BUS_NAME").ok().map(|name| Bus::new(config, name))
+    Bus::from_env(config)
 }

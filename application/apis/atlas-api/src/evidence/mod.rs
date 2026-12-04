@@ -118,7 +118,7 @@ pub async fn delete_files(state: &AppState, keys: &[String]) {
         Err(e) => return tracing::error!("couldn't check which evidence files are still used: {e}"),
     };
     for key in &unused {
-        if let Err(e) = state.s3.delete_object().bucket(bucket).key(key).send().await {
+        if let Err(e) = state.evidence_s3.delete_object().bucket(bucket).key(key).send().await {
             tracing::error!(key, "couldn't delete an evidence file: {}", DisplayErrorContext(e));
         }
     }
@@ -197,7 +197,7 @@ pub async fn start_upload(state: &AppState, person_id: &str, about: About<'_>, r
     check_room(&state.graph, person_id, about).await?;
 
     let upload_id = uuid::Uuid::new_v4().to_string();
-    let presigned = state.s3.put_object()
+    let presigned = state.evidence_s3.put_object()
         .bucket(bucket)
         .key(file_key(person_id, &upload_id))
         .content_type(&req.content_type)
@@ -231,7 +231,7 @@ pub async fn add_file(state: &AppState, person_id: &str, about: About<'_>, req: 
     let (key, upload_id) = upload_key(person_id, &req.upload_id)?;
     let bucket = bucket(state)?;
 
-    let head = state.s3.head_object().bucket(bucket).key(&key).send().await.map_err(|e| {
+    let head = state.evidence_s3.head_object().bucket(bucket).key(&key).send().await.map_err(|e| {
         if e.as_service_error().is_some_and(|e| e.is_not_found()) {
             bad_request("That upload didn't arrive. Try again.")
         } else {
@@ -327,7 +327,7 @@ async fn get_file(State(state): State<AppState>, user: Option<AuthUser>, Path(ev
 
     //only plain characters go in the header, so the name can't break out of it
     let safe_name: String = file_name.chars().map(|c| if (c.is_ascii_graphic() && c != '"' && c != '\\') || c == ' ' { c } else { '_' }).collect();
-    let presigned = state.s3.get_object()
+    let presigned = state.evidence_s3.get_object()
         .bucket(bucket(&state)?)
         .key(key)
         .response_content_disposition(format!("attachment; filename=\"{safe_name}\""))
@@ -345,7 +345,7 @@ pub async fn presign_upload(state: &AppState, person_id: &str, content_type: &st
     }
     let bucket = bucket(state)?;
     let upload_id = uuid::Uuid::new_v4().to_string();
-    let presigned = state.s3.put_object()
+    let presigned = state.evidence_s3.put_object()
         .bucket(bucket)
         .key(file_key(person_id, &upload_id))
         .content_type(content_type)
@@ -365,7 +365,7 @@ pub struct Uploaded {
 //the upload the person made, or a bad request when it didn't arrive or is too big
 pub async fn uploaded(state: &AppState, person_id: &str, upload_id: &str) -> Result<Uploaded, (StatusCode, String)> {
     let (key, _) = upload_key(person_id, upload_id)?;
-    let head = state.s3.head_object().bucket(bucket(state)?).key(&key).send().await.map_err(|e| {
+    let head = state.evidence_s3.head_object().bucket(bucket(state)?).key(&key).send().await.map_err(|e| {
         if e.as_service_error().is_some_and(|e| e.is_not_found()) {
             bad_request("That upload didn't arrive. Try again.")
         } else {

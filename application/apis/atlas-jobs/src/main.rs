@@ -1,13 +1,16 @@
 //the Atlas of Us job worker. Lambda invokes this asynchronously with one job from the api, or one event from a rule on the
-//bus for a module that reacts to it
+//bus for a module that reacts to it. Off Lambda it's a local server that takes the same jobs and events over http
 mod bedrock;
 mod events;
 mod ideas;
 mod jobs;
 
-use std::{env, io::IsTerminal};
+use std::{env, io::IsTerminal, sync::Arc};
 
+use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use neo4rs::Graph;
+use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 //an event comes wrapped by its rule with the handler it's for (infrastructure/events.tf). Anything else is a job
 async fn run(graph: &Graph, payload: serde_json::Value) {
@@ -35,6 +38,11 @@ async fn main() {
         env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "neo".to_string())
     ).unwrap();
 
+    //lambda sets AWS_LAMBDA_RUNTIME_API, otherwise run as a local server
+    if env::var("AWS_LAMBDA_RUNTIME_API").is_err() {
+        return serve(graph).await;
+    }
+
     lambda_runtime::run(lambda_runtime::service_fn(|event: lambda_runtime::LambdaEvent<serde_json::Value>| {
         let graph = graph.clone();
         async move {
@@ -42,4 +50,51 @@ async fn main() {
             Ok::<(), lambda_runtime::Error>(())
         }
     })).await.unwrap();
+}
+
+//the local server, on PORT (3001 when it isn't set). The api posts each job to /jobs (JOBS_URL), and the local bus posts
+//each event to /events (EVENT_BUS_URL), which runs every handler whose rule matches it. Both answer at once and the work
+//runs after, at most 10 at a time, like the Lambda
+#[derive(Clone)]
+struct Local {
+    graph: Graph,
+    running: Arc<Semaphore>,
+}
+
+async fn serve(graph: Graph) {
+    let local = Local { graph, running: Arc::new(Semaphore::new(10)) };
+    let app = Router::new()
+        .route("/jobs", post(job))
+        .route("/events", post(event))
+        .with_state(local);
+    let address = format!("0.0.0.0:{}", env::var("PORT").unwrap_or_else(|_| "3001".to_string()));
+    let listener = tokio::net::TcpListener::bind(&address).await.unwrap();
+    tracing::info!("atlas-jobs is taking jobs and events at {address}");
+    axum::serve(listener, app).await.unwrap();
+}
+
+fn start(local: &Local, payload: Value) {
+    let local = local.clone();
+    tokio::spawn(async move {
+        let _permit = local.running.acquire().await;
+        run(&local.graph, payload).await;
+    });
+}
+
+async fn job(State(local): State<Local>, Json(job): Json<Value>) -> StatusCode {
+    start(&local, job);
+    StatusCode::ACCEPTED
+}
+
+async fn event(State(local): State<Local>, Json(event): Json<Value>) -> StatusCode {
+    let (source, detail_type) = (event["source"].as_str().unwrap_or_default(), event["detail-type"].as_str().unwrap_or_default());
+    let handlers: Vec<&str> = events::HANDLERS.iter()
+        .filter(|(_, s, t)| *s == source && *t == detail_type)
+        .map(|(handler, _, _)| *handler)
+        .collect();
+    tracing::info!(source, detail_type, ?handlers, "event");
+    for handler in handlers {
+        start(&local, json!({"handler": handler, "event": event}));
+    }
+    StatusCode::ACCEPTED
 }

@@ -62,7 +62,7 @@ async fn main() {
     let aws = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
 
     //slow work like personality scoring goes to atlas-jobs
-    let jobs = env::var("JOBS_FUNCTION").ok().map(|name| (aws_sdk_lambda::Client::new(&aws), name));
+    let jobs = helpers::jobs::Jobs::from_env(&aws);
 
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().unwrap();
 
@@ -84,9 +84,10 @@ async fn main() {
     let state = AppState {
         graph,
         s3: aws_sdk_s3::Client::new(&mail_config),
+        evidence_s3: atlas_shared::storage::evidence_s3().await,
         ses: aws_sdk_sesv2::Client::new(&mail_config),
         jobs,
-        bus: env::var("EVENT_BUS_NAME").ok().map(|name| events::Bus::new(&aws, name)),
+        bus: events::Bus::from_env(&aws),
         bedrock: aws_sdk_bedrockruntime::Client::new(&aws),
         evidence_bucket: env::var("EVIDENCE_BUCKET").ok(),
         http,

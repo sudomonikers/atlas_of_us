@@ -1,0 +1,161 @@
+# The Atlas on a laptop: Neo4j, SeaweedFS holding the evidence bucket, and atlas-api, atlas-jobs and
+# atlas-data-api, from one image built from apis/. See README.md.
+#
+# Every service shares the network of `net`, which publishes the ports, so inside the containers localhost is the same
+# as on the laptop: one apis/atlas-api/.env works in both, and the evidence links the api signs open in a browser.
+name: atlas
+
+services:
+  net:
+    image: alpine
+    command: sleep infinity
+    init: true
+    ports:
+      - "3000:3000" # atlas-api
+      - "3001:3001" # atlas-jobs
+      - "3020:3020" # atlas-data-api
+      - "7474:7474" # neo4j browser
+      - "7687:7687" # neo4j bolt
+      - "9000:9000" # evidence store
+
+  # restores atlas.backup, an Aura snapshot, as the atlas database before Neo4j starts, when the data volume hasn't loaded
+  # that file yet (by its size and time). A new atlas.backup loads on the next start after docker compose down. A backup
+  # restores into the same Neo4j release or a newer one, and neo4j:enterprise is the newest published release
+  neo4j-load:
+    image: neo4j:enterprise
+    environment:
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: eval
+    volumes:
+      - neo4j-data:/data
+      - .:/local:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        [ -f /local/atlas.backup ] || { echo "there's no atlas.backup to load"; exit 0; }
+        stamp="$$(stat -c '%s %Y' /local/atlas.backup)"
+        [ "$$(cat /data/atlas.backup.loaded 2>/dev/null)" = "$$stamp" ] && { echo "atlas.backup is loaded"; exit 0; }
+        # restore unpacks the backup beside it, so it works on a copy
+        mkdir -p /tmp/restore && cp /local/atlas.backup /tmp/restore/ && chmod -R a+rwX /tmp/restore
+        if /startup/docker-entrypoint.sh neo4j-admin database restore --from-path=/tmp/restore/atlas.backup --overwrite-destination=true atlas; then
+          echo "$$stamp" > /data/atlas.backup.loaded
+        else
+          echo "atlas.backup didn't restore, so Neo4j starts without it, and the next start tries again"
+        fi
+
+  neo4j:
+    image: neo4j:enterprise
+    network_mode: service:net
+    environment:
+      NEO4J_AUTH: neo4j/atlas-local
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: eval
+      NEO4J_initial_dbms_default__database: atlas
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_server_memory_pagecache_size: 1G
+    volumes:
+      - neo4j-data:/data
+    depends_on:
+      neo4j-load:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p atlas-local 'RETURN 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+
+  # production's graph, read from Aura over Cypher with .env.prod's credentials and written to atlas-export/ in this folder
+  # (atlas_data.py). It runs when asked: docker compose run --rm export
+  export:
+    image: atlas-data
+    build: &atlas-data
+      context: .
+      dockerfile_inline: |
+        FROM python:3.13-slim
+        RUN pip install -q neo4j
+    profiles: [export]
+    env_file: ../apis/atlas-api/.env.prod
+    volumes:
+      - .:/local
+    command: python /local/atlas_data.py export
+
+  # replaces everything in Neo4j with atlas-export/ once Neo4j is up, when it hasn't imported that export yet
+  neo4j-import:
+    image: atlas-data
+    build: *atlas-data
+    network_mode: service:net
+    volumes:
+      - .:/local:ro
+      - neo4j-data:/data
+    command: python /local/atlas_data.py import
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+  # an S3-compatible store with sign-in turned off, so any key the apis sign with is let in
+  s3:
+    image: chrislusf/seaweedfs:latest
+    network_mode: service:net
+    command: server -dir=/data -s3 -s3.port=9000 -volume.max=0
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/healthz >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # makes the evidence bucket once the store is up, unless it's there already
+  buckets:
+    image: curlimages/curl:latest
+    network_mode: service:net
+    depends_on:
+      s3:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "curl -fsSI http://localhost:9000/atlas-evidence >/dev/null || curl -fsS -X PUT http://localhost:9000/atlas-evidence"]
+
+  jobs:
+    image: atlas-apis
+    build: ../apis
+    command: /apps/atlas-jobs
+    network_mode: service:net
+    env_file: ../apis/atlas-api/.env
+    environment: &aws
+      PORT: "3001"
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+    volumes: &aws-volumes
+      - ${HOME}/.aws:/root/.aws:ro
+    depends_on: &stores
+      neo4j-import:
+        condition: service_completed_successfully
+      buckets:
+        condition: service_completed_successfully
+
+  api:
+    image: atlas-apis
+    pull_policy: never
+    command: /apps/atlas-api
+    network_mode: service:net
+    env_file: ../apis/atlas-api/.env
+    environment:
+      <<: *aws
+      PORT: "3000"
+    volumes: *aws-volumes
+    depends_on: *stores
+
+  data-api:
+    image: atlas-apis
+    pull_policy: never
+    command: /apps/atlas-data-api
+    network_mode: service:net
+    env_file: ../apis/atlas-api/.env
+    environment:
+      <<: *aws
+      PORT: "3020"
+    volumes: *aws-volumes
+    depends_on: *stores
+
+volumes:
+  neo4j-data:
+  s3-data:

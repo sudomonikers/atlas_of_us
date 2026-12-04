@@ -29,8 +29,9 @@ base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
-# Lambda (invoked asynchronously with one job or event)
+# Lambda (invoked asynchronously with one job or event), or a local server that takes the same jobs and events over http
 lambda_runtime = "1.4.0"
+axum = "0.8.8"
 
 # Shared with atlas-api: bedrock, the event bus and the skills and topics resolvers
 atlas-shared = { path = "../atlas-shared" }

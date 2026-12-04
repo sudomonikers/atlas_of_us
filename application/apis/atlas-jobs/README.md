@@ -5,8 +5,8 @@ carrying everything the job needs.
 
 It also reacts to events from the `atlas-events` bus (`infrastructure/events.tf`). Every job that reacts to an event has
 its own rule, named `<event>-<module>`, which invokes the worker with `{"handler": "<event>-<module>", "event": {...}}`,
-and the handler name picks the handler in `src/events/mod.rs`. Handlers publish to the bus named by `EVENT_BUS_NAME`, and log the event when it
-isn't set. `documentation/architecture/events.md` walks through adding a new event or a job that reacts to one.
+and the handler name picks the handler in `src/events/mod.rs`. Handlers publish to the bus named by `EVENT_BUS_NAME`, or
+to a local atlas-jobs at `EVENT_BUS_URL`, and log the event when neither is set. `documentation/architecture/events.md` walks through adding a new event or a job that reacts to one.
 
 The code is laid out the same way:
 
@@ -38,6 +38,12 @@ The code is laid out the same way:
 | `abilities_summary` | Writes Atlas's summary of everything one person has added to Abilities (`{"person_id": "...", "input": "..."}`). The api gathers `input`, everything they've added as JSON, and queues it when they ask for the summary on Your results. One Bedrock call writes it, and it's kept with `input`, which marks it stale once what it was written from changes. A summary that can't be written is marked failed and gives back the credit spent on it, so they can ask again. |
 | `resume_import` | Reads a resume one person uploaded (`{"person_id": "...", "key": "..."}`, the PDF's key in the evidence bucket) for the skills and topics it shows, each at a level, and the noteworthy things they achieved, each with the skills and topics it shows. One Bedrock call reads the PDF, and each name goes through its resolver to find the skill or topic it already is, creating nothing. What it found is kept on the Person for them to change and confirm on Your Resume. A resume that can't be read is marked failed and gives back the credit spent on it. |
 | `overall_summary` | Writes Atlas's overall summary of one person (`{"person_id": "...", "input": "..."}`), on the Overall view of their profile. The api gathers `input`, everything they've been mapped on, how their skills link to the rest, and their achievements, as JSON, and queues it when they ask for it. One Bedrock call writes it, and it's kept with `input`, which marks it stale once what it was written from changes. A summary that can't be written is marked failed and gives back the credit spent on it, so they can ask again. |
+
+## Running locally
+
+Off Lambda it's a server on `PORT` (3001), which `application/local` runs in docker. The api posts each job to `/jobs`
+(`JOBS_URL`), and the bus posts each event to `/events` (`EVENT_BUS_URL`), which runs every handler in `HANDLERS`
+(`src/events/mod.rs`) whose source and type match it, as the rules in `infrastructure/events.tf` do. At most 10 run at once.
 
 ## Deploying
 

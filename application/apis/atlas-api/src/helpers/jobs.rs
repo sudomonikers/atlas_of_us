@@ -8,14 +8,36 @@ use crate::state::AppState;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-//invokes atlas-jobs asynchronously with a job, or logs it to run by hand when there's no function
+//where jobs go: the atlas-jobs Lambda (JOBS_FUNCTION) on AWS, or a local atlas-jobs (JOBS_URL) on a laptop
+#[derive(Clone)]
+pub enum Jobs {
+    Lambda { client: aws_sdk_lambda::Client, function: String },
+    Local { url: String },
+}
+
+impl Jobs {
+    //JOBS_URL when it's set, otherwise JOBS_FUNCTION. None when neither is set
+    pub fn from_env(config: &aws_config::SdkConfig) -> Option<Self> {
+        if let Ok(url) = std::env::var("JOBS_URL") {
+            return Some(Jobs::Local { url });
+        }
+        std::env::var("JOBS_FUNCTION").ok().map(|function| Jobs::Lambda { client: aws_sdk_lambda::Client::new(config), function })
+    }
+}
+
+//hands a job to atlas-jobs, which runs it asynchronously, or logs it to run by hand when there's no atlas-jobs
 pub async fn queue(state: &AppState, kind: &str, job: impl Serialize) -> Result<(), BoxError> {
     let body = json!({"kind": kind, "job": job}).to_string();
-    let Some((lambda, function)) = &state.jobs else {
-        tracing::info!("JOBS_FUNCTION isn't set, so run this job through atlas-jobs by hand: {body}");
-        return Ok(());
-    };
-    lambda.invoke().function_name(function).invocation_type(InvocationType::Event).payload(Blob::new(body)).send().await
-        .map_err(|e| DisplayErrorContext(e).to_string())?;
+    match &state.jobs {
+        None => tracing::info!("there's no atlas-jobs, so run this job through it by hand: {body}"),
+        Some(Jobs::Lambda { client, function }) => {
+            client.invoke().function_name(function).invocation_type(InvocationType::Event).payload(Blob::new(body)).send().await
+                .map_err(|e| DisplayErrorContext(e).to_string())?;
+        }
+        Some(Jobs::Local { url }) => {
+            state.http.post(format!("{url}/jobs")).header("content-type", "application/json").body(body).send().await?
+                .error_for_status()?;
+        }
+    }
     Ok(())
 }

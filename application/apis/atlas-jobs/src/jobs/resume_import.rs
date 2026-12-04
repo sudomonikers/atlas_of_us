@@ -141,9 +141,7 @@ pub async fn run(graph: &Graph, job: ImportJob) {
 
 async fn read(graph: &Graph, job: &ImportJob) -> Result<usize, BoxError> {
     let bucket = env::var("EVIDENCE_BUCKET")?;
-    //the evidence bucket is in us-east-1, with the api's mail, wherever this runs
-    let s3_config = aws_config::defaults(aws_config::BehaviorVersion::latest()).region(aws_config::Region::new("us-east-1")).load().await;
-    let pdf = aws_sdk_s3::Client::new(&s3_config).get_object().bucket(bucket).key(&job.key).send().await
+    let pdf = atlas_shared::storage::evidence_s3().await.get_object().bucket(bucket).key(&job.key).send().await
         .map_err(|e| aws_sdk_s3::error::DisplayErrorContext(e).to_string())?
         .body.collect().await?.into_bytes();
 

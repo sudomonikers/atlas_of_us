@@ -6,6 +6,7 @@ pub mod occupations;
 pub mod resume;
 pub mod skills;
 pub mod social;
+pub mod storage;
 pub mod topics;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
