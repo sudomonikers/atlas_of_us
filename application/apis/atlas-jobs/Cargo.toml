@@ -33,7 +33,10 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 lambda_runtime = "1.4.0"
 axum = "0.8.8"
 
-# Shared with atlas-api: bedrock, the event bus and the skills and topics resolvers
+# Operational records: accounts, flags, and the data API's usage (atlas_shared::store)
+aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["rt-tokio", "legacy-https-client"] }
+
+# Shared with atlas-api and atlas-data-api: bedrock, the event bus, the resolvers and the operational records
 atlas-shared = { path = "../atlas-shared" }
 
 # Contact exports: LinkedIn's zip and the csvs in it and from Google

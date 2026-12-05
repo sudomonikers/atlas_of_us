@@ -29,7 +29,9 @@ pub async fn run(graph: &Graph, job: ImportJob) {
             Ok(found) => tracing::info!(found, "read the contacts"),
             Err(e) => {
                 tracing::error!("couldn't read the contacts: {e}");
-                let failed = graph.run(query("MATCH (p:Person {id: $personId}) SET p.socialImportFailedAt = datetime()").param("personId", job.person_id.as_str())).await;
+                let failed = atlas_shared::accounts::set(crate::db(), &job.person_id, &[
+                    ("socialImportFailedAt", atlas_shared::store::s(atlas_shared::store::now())),
+                ]).await;
                 if let Err(e) = failed {
                     tracing::error!("couldn't mark the import failed: {e}");
                 }
@@ -71,13 +73,11 @@ async fn read(graph: &Graph, job: &ImportJob) -> Result<usize, BoxError> {
         RETURN COLLECT { MATCH (p)-[:WORKED_AT {by: p.id}]->(o:Organization) RETURN DISTINCT o.name } AS organizations,
                [e IN [p.email] WHERE e IS NOT NULL | 'email:' + e] + [x IN [p.phone] WHERE x IS NOT NULL | 'phone:' + x] AS own,
                COLLECT { MATCH (p)-[:HAS_CONTACT]->(c:Person)
-                         OPTIONAL MATCH (c)-[:HAS_CONFIG]->(cc:PersonConfig)
-                         WITH c, CASE WHEN c.username IS NULL THEN cc END AS cc
                          RETURN {id: c.id,
                                  name: toLower(coalesce(c.name, trim(coalesce(c.firstName, '') + ' ' + coalesce(c.lastName, '')))),
-                                 keys: [e IN coalesce(cc.emails, []) + [x IN [c.email] WHERE x IS NOT NULL] | 'email:' + e]
-                                       + [x IN coalesce(cc.phones, []) + [y IN [c.phone] WHERE y IS NOT NULL] | 'phone:' + x]
-                                       + [l IN CASE WHEN cc.linkedin IS NULL THEN [] ELSE [cc.linkedin] END | 'linkedin:' + l]} } AS contacts
+                                 keys: [e IN coalesce(c.emails, []) + [x IN [c.email] WHERE x IS NOT NULL] | 'email:' + e]
+                                       + [x IN coalesce(c.phones, []) + [y IN [c.phone] WHERE y IS NOT NULL] | 'phone:' + x]
+                                       + [l IN CASE WHEN c.linkedin IS NULL THEN [] ELSE [c.linkedin] END | 'linkedin:' + l]} } AS contacts
     ").param("personId", job.person_id.as_str())).await?;
     let owner: Owner = rows.next().await?.ok_or("that person doesn't exist")?.to()?;
     drop(rows);

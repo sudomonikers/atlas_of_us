@@ -15,7 +15,7 @@
 // =============================================================================
 
 MERGE (c:Collection {id: "general-schooling-knowledge"})
-SET c.name = "General Schooling Knowledge",
+SET c:Instrument, c.name = "General Schooling Knowledge",
     c.description = "The topics most people were taught at school, from counting to climate change.";
 
 MATCH (:Collection {id: "general-schooling-knowledge"})-[contains:CONTAINS]->(:Topic)
@@ -80,7 +80,7 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();
 
 UNWIND [
@@ -142,7 +142,7 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();
 
 UNWIND [
@@ -204,7 +204,7 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();
 
 UNWIND [
@@ -266,7 +266,7 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();
 
 UNWIND [
@@ -284,5 +284,5 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();

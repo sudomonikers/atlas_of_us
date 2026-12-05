@@ -118,7 +118,7 @@ async fn write(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &
         return Ok(false);
     }
 
-    let mut questions = generate(graph, bedrock, model, &topic).await?.questions;
+    let mut questions = generate(bedrock, model, &topic).await?.questions;
     questions.sort_by_key(|q| q.rank);
     if questions.iter().map(|q| q.rank).ne(RANKS) {
         return Err(format!("expected questions ranked 1 to 3, got {:?}", questions.iter().map(|q| q.rank).collect::<Vec<_>>()).into());
@@ -156,15 +156,15 @@ async fn write(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &
         UNWIND $questions AS q
         MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
         MERGE (question:QuizQuestion)-[:TESTS]->(l)
-        ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+        ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
                       question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime()
     ").param("id", topic_id).param("questions", questions)).await?;
     Ok(true)
 }
 
 //one bedrock call that writes the three questions
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, topic: &Topic) -> Result<LlmQuestions, BoxError> {
-    let input = invoke(graph, bedrock, model, json!({
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, topic: &Topic) -> Result<LlmQuestions, BoxError> {
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 4000,
         "system": [{"type": "text", "text": QUIZ_PROMPT, "cache_control": {"type": "ephemeral"}}],

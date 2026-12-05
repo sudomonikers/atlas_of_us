@@ -135,17 +135,17 @@ pub async fn resolve(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, na
 pub async fn create_stub(graph: &Graph, bus: &Option<Bus>, name: &str, description: &str, vector: Vec<f64>, broader: &[String], narrower: &[String]) -> Result<String, BoxError> {
     let mut rows = graph.execute(query("
         MERGE (s:Skill {name: $name})
-        ON CREATE SET s.id = randomUUID(), s.description = $description, s.aliases = [], s.vector = $vector,
+        ON CREATE SET s:Atlas, s.id = randomUUID(), s.description = $description, s.aliases = [], s.vector = $vector,
                       s.status = 'stub', s.createdDate = datetime(), s.justCreated = true
         WITH s, s.justCreated IS NOT NULL AS created
         REMOVE s.justCreated
         WITH s, created
         FOREACH (_ IN CASE WHEN created THEN [1] ELSE [] END |
-            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Novice {name: $name + ' Novice', rank: 1})
-            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:AdvancedBeginner {name: $name + ' Advanced Beginner', rank: 2})
-            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Competent {name: $name + ' Competent', rank: 3})
-            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Proficient {name: $name + ' Proficient', rank: 4})
-            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Expert {name: $name + ' Expert', rank: 5})
+            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Novice:Atlas {name: $name + ' Novice', rank: 1})
+            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:AdvancedBeginner:Atlas {name: $name + ' Advanced Beginner', rank: 2})
+            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Competent:Atlas {name: $name + ' Competent', rank: 3})
+            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Proficient:Atlas {name: $name + ' Proficient', rank: 4})
+            CREATE (s)-[:HAS_LEVEL]->(:DreyfusLevel:Expert:Atlas {name: $name + ' Expert', rank: 5})
         )
         WITH s, created
         CALL (s, created) {

@@ -22,7 +22,7 @@ export const MAX_ANSWER_LENGTH = 2000;
 //replaces any earlier answer to the same question. facets are the traits the question was written to draw out, so the
 //scorer knows what the person had a chance to show
 export const saveAnswer = (question_id: string, answer: string, reasoning: string | undefined, context: string, facets: string[]) =>
-  request<SavedAnswer>('PUT', '/personality/answers', { question_id, answer, reasoning, context, facets });
+  request<SavedAnswer>('PUT', '/profile/personality/answers', { question_id, answer, reasoning, context, facets });
 
 //whether the user's answers are being scored, how many scenarios they've finished since they were last scored, and
 //whether the month's AI budget has run out, so nothing can be scored
@@ -31,10 +31,10 @@ export interface Scoring {
   unscored: number;
   out_of_budget: boolean;
 }
-export const getScoring = () => request<Scoring>('GET', '/personality/scoring');
+export const getScoring = () => request<Scoring>('GET', '/profile/personality/scoring');
 
 //scores the user from every scenario they've finished
-export const scoreAnswers = () => request<Scoring>('POST', '/personality/scoring');
+export const scoreAnswers = () => request<Scoring>('POST', '/profile/personality/scoring');
 
 //the user's report, and where it's at
 export interface ReportState {
@@ -45,10 +45,10 @@ export interface ReportState {
   failed: boolean; //whether the last one asked for couldn't be written
   enough: boolean; //whether they've finished and been scored on every scenario, and no scoring is running
 }
-export const getReport = () => request<ReportState>('GET', '/personality/report');
+export const getReport = () => request<ReportState>('GET', '/profile/personality/report');
 
 //asks for the user's report to be written from their scores
-export const askForReport = () => request<ReportState>('POST', '/personality/report');
+export const askForReport = () => request<ReportState>('POST', '/profile/personality/report');
 
 export interface Progress {
   answers: SavedAnswer[]; //every question the logged in user has answered
@@ -56,7 +56,7 @@ export interface Progress {
 }
 
 //the user's answers, and every scenario's questions to tell in progress from complete
-export const getProgress = () => request<Progress>('GET', '/personality/progress');
+export const getProgress = () => request<Progress>('GET', '/profile/personality/progress');
 
 export interface TraitInfo {
   id: string;
@@ -73,7 +73,7 @@ export interface TraitScore extends Omit<TraitInfo, 'average'> {
 }
 
 //every trait we measure
-export const getTraits = () => request<TraitInfo[]>('GET', '/personality/traits');
+export const getTraits = () => request<TraitInfo[]>('GET', '/atlas/personality/traits');
 
 export interface Shift {
   trait: string; //the trait's name
@@ -107,14 +107,14 @@ export interface AnswerEvidence {
 
 //every scored answer and how it moved the person's traits. Only the logged in user's own are allowed
 export const getPersonEvidence = (personId: string) =>
-  request<AnswerEvidence[]>('GET', `/personality/people/${encodeURIComponent(personId)}/evidence`);
+  request<AnswerEvidence[]>('GET', `/profile/personality/people/${encodeURIComponent(personId)}/evidence`);
 
 //how many times the api lets one piece of evidence be contested
 export const MAX_CONTESTS_PER_EVIDENCE = 3;
 
 //contests one piece of evidence. It's reviewed in the background, and its outcome shows up in the evidence
 export const contestEvidence = (answer_id: string, trait: string, kind: Contest['kind'], message: string) =>
-  request<void>('POST', '/personality/contests', { answer_id, trait, kind, message });
+  request<void>('POST', '/profile/personality/contests', { answer_id, trait, kind, message });
 
 //where being high or low on a domain or trait helps, and what to watch out for at each end
 export interface Breakdown {
@@ -156,10 +156,10 @@ export interface AffectedBy {
 }
 
 //the domains and traits the user's conditions and impairments can affect
-export const getAffectedBy = () => request<AffectedBy[]>('GET', '/personality/affected-by');
+export const getAffectedBy = () => request<AffectedBy[]>('GET', '/profile/personality/affected-by');
 
 //every domain with its traits
-export const getDomains = () => request<Domain[]>('GET', '/personality/domains');
+export const getDomains = () => request<Domain[]>('GET', '/atlas/personality/domains');
 
 /* ---------------------------------------------------------------------------------------------
  * the My Personality view's traits

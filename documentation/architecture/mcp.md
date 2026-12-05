@@ -10,8 +10,8 @@ The decision and the products that follow are in `ADRs/agent_and_company_access.
 
 | Piece | Where | What it is |
 |---|---|---|
-| The MCP server | `application/apis/atlas-api/src/mcp/` | A module of the api that serves the MCP tools at `/mcp` |
-| API keys | `application/apis/atlas-api/src/auth/` | Keys a person makes for their agents, and the check that turns a key into the person |
+| The MCP server | `application/apis/atlas-api/src/api/mcp.rs` | A module of the api that serves the MCP tools at `/mcp` |
+| API keys | `application/apis/atlas-api/src/operations/keys.rs` | Keys a person makes for their agents, and the check that turns a key into the person |
 | The CDN | `application/infrastructure/website_hosting.tf` | Sends `/mcp` to the api with the caller's credential kept |
 | The edge function | `application/infrastructure/website_hosting.tf` | Lambda@Edge on `/mcp` that readies each request for CloudFront to sign |
 | The firewall | `application/infrastructure/waf.tf` | Rate limits on `/mcp` |

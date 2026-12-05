@@ -47,7 +47,7 @@ async function saving(page: Page, url: RegExp, method: string, click: () => Prom
 
 async function characteristic(page: Page, name: string, choice: string) {
   await read(page);
-  await saving(page, /\/api\/abilities\/me$/, 'PUT', () => page.getByRole('group', { name }).getByRole('button', { name: choice, exact: true }).click());
+  await saving(page, /\/api\/profile\/abilities\/me$/, 'PUT', () => page.getByRole('group', { name }).getByRole('button', { name: choice, exact: true }).click());
 }
 
 //types a reading in, or plays the test that takes it, and keeps what the api saved
@@ -102,7 +102,7 @@ async function conditionsAndImpairments(page: Page, persona: Abilities, catalog:
       const box = form.getByRole('checkbox', { name });
       if ((await box.getAttribute('aria-checked')) !== String(on)) await box.click();
     }
-    await saving(page, /\/mine$/, 'PUT', () => form.getByRole('button', { name: 'Save', exact: true }).click());
+    await saving(page, /\/api\/profile\/abilities\/conditions\/[^/]+$/, 'PUT', () => form.getByRole('button', { name: 'Save', exact: true }).click());
   }
   for (const i of persona.impairments) {
     const name = i.part ? capitalized(i.in) : i.in;
@@ -111,7 +111,7 @@ async function conditionsAndImpairments(page: Page, persona: Abilities, catalog:
     const form = page.getByRole('group', { name: `Your ${name}`, exact: true });
     await form.getByRole('button', { name: capitalized(i.extent), exact: true }).click();
     if (i.change) await form.locator('select[id^="change-"]').selectOption({ label: i.change });
-    await saving(page, /\/api\/abilities\/impairments\//, 'PUT', () => form.getByRole('button', { name: 'Save', exact: true }).click());
+    await saving(page, /\/api\/profile\/abilities\/impairments\//, 'PUT', () => form.getByRole('button', { name: 'Save', exact: true }).click());
   }
   await search.fill('');
 }

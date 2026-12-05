@@ -107,7 +107,7 @@ async fn fill(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
         return Ok(false);
     }
 
-    let mut levels = generate(graph, bedrock, model, &stub).await?;
+    let mut levels = generate(bedrock, model, &stub).await?;
     levels.sort_by_key(|level| level.rank);
     if levels.iter().map(|level| level.rank).ne(1..=5) {
         return Err(format!("expected levels ranked 1 to 5, got {:?}", levels.iter().map(|l| l.rank).collect::<Vec<_>>()).into());
@@ -124,8 +124,8 @@ async fn fill(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
 }
 
 //one bedrock call that writes all five levels
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, stub: &Stub) -> Result<Vec<LlmLevel>, BoxError> {
-    let input = invoke(graph, bedrock, model, json!({
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, stub: &Stub) -> Result<Vec<LlmLevel>, BoxError> {
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 16000,
         "system": FILL_PROMPT,

@@ -243,7 +243,7 @@ UNWIND [
 
 ] AS a
 MERGE (n:Ability {name: a.name})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.onetId = a.onetId,
     n.category = a.category,
     n.group = a.group,
@@ -516,5 +516,5 @@ UNWIND [
 ] AS t
 MATCH (a:Ability {name: t.ability})
 MERGE (a)-[:HAS_TIP]->(tip:AbilityTip {kind: t.kind})
-ON CREATE SET tip.id = randomUUID()
+ON CREATE SET tip:Instrument, tip.id = randomUUID()
 SET tip.text = t.text;

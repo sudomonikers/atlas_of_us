@@ -6,7 +6,7 @@ use serde_json::json;
 use tracing::Instrument;
 
 use crate::bedrock::{BoxError, invoke};
-use crate::jobs::failed_query;
+use crate::jobs::{done, failed};
 use crate::jobs::personality_scoring::Shift;
 
 //a measured trait, as the report's writer reads it
@@ -83,16 +83,16 @@ pub async fn run(graph: &Graph, job: ReportJob) {
             write(graph, &client, &env::var("BEDROCK_MODEL_ID")?, &job.person_id).await
         }.await;
         match written {
-            Ok(true) => tracing::info!(latency_ms = started.elapsed().as_millis() as u64, "report written"),
-            failed => {
-                match failed {
+            Ok(true) => {
+                done(&job.person_id, "personalityReport").await;
+                tracing::info!(latency_ms = started.elapsed().as_millis() as u64, "report written");
+            }
+            not_written => {
+                match not_written {
                     Err(e) => tracing::error!("couldn't write the report: {e}"),
                     _ => tracing::error!("couldn't write the report: they aren't finished and fully scored"),
                 }
-                let marked = graph.run(query(&failed_query("personalityReport")).param("personId", job.person_id.as_str())).await;
-                if let Err(e) = marked {
-                    tracing::error!("couldn't mark the report failed: {e}");
-                }
+                failed(&job.person_id, "personalityReport").await;
             }
         }
     }.instrument(tracing::info_span!("report", person_id = job.person_id)).await
@@ -136,7 +136,7 @@ async fn write(graph: &Graph, client: &aws_sdk_bedrockruntime::Client, model: &s
         entry
     }).collect();
 
-    let input = invoke(graph, client, model, json!({
+    let input = invoke(client, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 4000,
         "temperature": 0,
@@ -170,7 +170,7 @@ async fn write(graph: &Graph, client: &aws_sdk_bedrockruntime::Client, model: &s
 
     graph.run(query("
         MATCH (p:Person {id: $personId})
-        SET p.personalityReport = $report, p.personalityReportAt = toString(datetime()), p.personalityReportCharged = false
+        SET p.personalityReport = $report, p.personalityReportAt = toString(datetime())
     ")
         .param("personId", person_id)
         .param("report", serde_json::to_string(&report)?)

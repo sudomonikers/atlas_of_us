@@ -36,6 +36,11 @@ export const GAME_MS = 5 * 60_000; //longest a whole test takes to play, the rea
 //minute, and the end of one that plays in real time within the time the whole test takes
 export const shows = (page: Page, text: string | RegExp, timeout = STEP_MS) => page.getByText(text, { exact: true }).first().waitFor({ timeout });
 
+//waits until a test that plays in real time has ended, by the reading it sends to be saved: the test shows "Done" and
+//sends it at the same moment, and "Done" goes once the reading's saved, which can be too soon to see
+export const finished = (page: Page) =>
+  page.waitForRequest((r) => /\/(readings|answers)$/.test(r.url()) && r.method() === 'POST', { timeout: GAME_MS });
+
 //a button by its exact name
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 

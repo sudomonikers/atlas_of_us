@@ -29,7 +29,7 @@ sits relative to everything else. The design is built around that.
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/skills/` | The Skills Explorer, the skill page, placing yourself on a skill, My Skills |
-| API | `application/apis/atlas-api/src/domains/skills/` | Search, the gates, placing yourself and your evidence, publishing events |
+| API | `application/apis/atlas-api/src/skills/` | Search, the gates, placing yourself and your evidence, publishing events |
 | Resolver | `application/apis/atlas-shared/src/skills/` | Decides whether a skill is new and where it sits. Shared by the API and the jobs, so both run the same logic |
 | Jobs | `application/apis/atlas-jobs/src/events/` | Fill a stub's levels, link levels to the skills they need, screen proposals |
 | Event bus | `application/infrastructure/events.tf` | The Atlas event bus, its archive, and a rule per job |

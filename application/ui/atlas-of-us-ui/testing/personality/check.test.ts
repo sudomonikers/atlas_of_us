@@ -30,7 +30,7 @@ function problems({ personality }: Persona, traits: string[]) {
 
 let traits: string[];
 test.beforeAll(async () => {
-  traits = (await call<{ name: string }[]>('GET', '/personality/traits')).map((t) => t.name);
+  traits = (await call<{ name: string }[]>('GET', '/atlas/personality/traits')).map((t) => t.name);
 });
 
 for (const [file, persona] of Object.entries(personas)) {

@@ -1,7 +1,7 @@
 ### EVIDENCE BUCKET
 # Files people give as evidence for where they are with a topic, under evidence/<personId>/<evidenceId>.
 # The browser uploads and downloads them directly with short-lived urls the API presigns
-# (apis/atlas-api/src/domains/topics/engagement.rs), so the bucket stays private.
+# (apis/atlas-api/src/topics/profile.rs), so the bucket stays private.
 locals {
   evidence_bucket_name = "atlas-of-us-evidence"
 }

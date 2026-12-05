@@ -65,7 +65,7 @@ pub async fn add(graph: &Graph, person_id: &str, source: &str, title: &str, desc
         MATCH (p:Person {id: $personId})
         CALL (p) {
             WITH p WHERE $id IS NULL
-            CREATE (p)-[:HAS_ACHIEVEMENT]->(a:Achievement {id: randomUUID(), title: $title, source: $source, createdAt: datetime()})
+            CREATE (p)-[:HAS_ACHIEVEMENT]->(a:Achievement:Profile {id: randomUUID(), title: $title, source: $source, createdAt: datetime()})
             RETURN a
             UNION
             WITH p WHERE $id IS NOT NULL

@@ -3,7 +3,8 @@ name = "atlas-shared"
 version = "0.1.0"
 edition = "2024"
 
-# code atlas-api and atlas-jobs both run: calls to bedrock, publishing to the event bus, and the skills and topics resolvers
+# code more than one of atlas-api, atlas-jobs and atlas-data-api run: calls to bedrock, publishing to the event bus, the
+# resolvers, the operational records in DynamoDB, checking who's signed in, and Stripe
 [dependencies]
 # Database
 neo4rs = "0.9.0-rc.10"
@@ -22,9 +23,17 @@ aws-sdk-eventbridge = { version = "1.125.0", default-features = false, features 
 # and the evidence bucket, which is S3 on AWS and MinIO on a laptop
 aws-sdk-s3 = { version = "1.152.0", default-features = false, features = ["rt-tokio", "legacy-https-client"] }
 
-# the local event bus posts events to a local atlas-jobs
+# operational records: accounts, keys, codes and counters (store.rs)
+aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["rt-tokio", "legacy-https-client"] }
+
+# checking who's signed in: Cognito access tokens, checked against the pool's public keys (auth.rs)
+axum = "0.8.8"
+jsonwebtoken = "9"
+tokio = { version = "1", features = ["sync"] }
+
+# the local event bus posts events to a local atlas-jobs, and Stripe is called over its REST api
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 # Events: an id and a timestamp on each
 uuid = { version = "1.29.0", features = ["v4"] }
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }

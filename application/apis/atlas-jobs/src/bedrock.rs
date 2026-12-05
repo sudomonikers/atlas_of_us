@@ -1,15 +1,15 @@
 //calls to claude on bedrock, shared by every job and event handler
 use std::time::Duration;
 
+use atlas_shared::flags;
 use aws_sdk_bedrockruntime::{error::DisplayErrorContext, primitives::Blob};
-use neo4rs::{Graph, query};
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 //sends a request to bedrock, retrying while it's throttled, and returns the input of the tool call it replies with.
-//Access denied means the budget cutoff (infrastructure/budget.tf) is on, which a BedrockCutoff node tells the ui until a
+//Access denied means the budget cutoff (infrastructure/budget.tf) is on, which the bedrockCutoff flag tells the ui until a
 //call gets through again
-pub async fn invoke(graph: &Graph, client: &aws_sdk_bedrockruntime::Client, model: &str, body: serde_json::Value) -> Result<serde_json::Value, BoxError> {
+pub async fn invoke(client: &aws_sdk_bedrockruntime::Client, model: &str, body: serde_json::Value) -> Result<serde_json::Value, BoxError> {
     let body = serde_json::to_vec(&body)?;
     let mut delay = Duration::from_secs(1);
     let output = loop {
@@ -24,8 +24,8 @@ pub async fn invoke(graph: &Graph, client: &aws_sdk_bedrockruntime::Client, mode
         }
     };
     match &output {
-        Ok(_) => graph.run(query("MATCH (c:BedrockCutoff) DELETE c")).await?,
-        Err(e) if e.as_service_error().is_some_and(|e| e.is_access_denied_exception()) => graph.run(query("MERGE (:BedrockCutoff)")).await?,
+        Ok(_) => flags::set(crate::db(), flags::BEDROCK_CUTOFF, false).await?,
+        Err(e) if e.as_service_error().is_some_and(|e| e.is_access_denied_exception()) => flags::set(crate::db(), flags::BEDROCK_CUTOFF, true).await?,
         Err(_) => {}
     }
     let output = output.map_err(|e| DisplayErrorContext(e).to_string())?;

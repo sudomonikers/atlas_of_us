@@ -1,5 +1,5 @@
-# The Atlas on a laptop: Neo4j, SeaweedFS holding the evidence bucket, and atlas-api, atlas-jobs and
-# atlas-data-api, from one image built from apis/. See README.md.
+# The Atlas on a laptop: Neo4j, DynamoDB Local holding the operational records, SeaweedFS holding the evidence bucket,
+# and atlas-api, atlas-jobs and atlas-data-api, from one image built from apis/. See README.md.
 #
 # Every service shares the network of `net`, which publishes the ports, so inside the containers localhost is the same
 # as on the laptop: one apis/atlas-api/.env works in both, and the evidence links the api signs open in a browser.
@@ -16,6 +16,7 @@ services:
       - "3020:3020" # atlas-data-api
       - "7474:7474" # neo4j browser
       - "7687:7687" # neo4j bolt
+      - "8000:8000" # dynamodb
       - "9000:9000" # evidence store
 
   # restores atlas.backup, an Aura snapshot, as the atlas database before Neo4j starts, when the data volume hasn't loaded
@@ -73,11 +74,15 @@ services:
       context: .
       dockerfile_inline: |
         FROM python:3.13-slim
-        RUN pip install -q neo4j
+        RUN pip install -q neo4j boto3
     profiles: [export]
     env_file: ../apis/atlas-api/.env.prod
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-default}
     volumes:
       - .:/local
+      - ../infrastructure/dynamodb_tables.json:/tables.json:ro
+      - ${HOME}/.aws:/root/.aws:ro
     command: python /local/atlas_data.py export
 
   # replaces everything in Neo4j with atlas-export/ once Neo4j is up, when it hasn't imported that export yet
@@ -92,6 +97,31 @@ services:
     depends_on:
       neo4j:
         condition: service_healthy
+
+  # DynamoDB Local, holding the operational records in one shared database, so any key the apis sign with sees the same
+  # tables
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    network_mode: service:net
+    user: root
+    working_dir: /home/dynamodblocal
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /data
+    volumes:
+      - dynamodb-data:/data
+
+  # makes the tables in infrastructure/dynamodb_tables.json that aren't there yet, and loads atlas-export/'s tables when
+  # it hasn't loaded that export yet
+  dynamodb-tables:
+    image: atlas-data
+    build: *atlas-data
+    network_mode: service:net
+    volumes:
+      - .:/local:ro
+      - ../infrastructure/dynamodb_tables.json:/tables.json:ro
+      - dynamodb-data:/data
+    command: python /local/atlas_data.py tables
+    depends_on:
+      - dynamodb
 
   # an S3-compatible store with sign-in turned off, so any key the apis sign with is let in
   s3:
@@ -129,6 +159,8 @@ services:
     depends_on: &stores
       neo4j-import:
         condition: service_completed_successfully
+      dynamodb-tables:
+        condition: service_completed_successfully
       buckets:
         condition: service_completed_successfully
 
@@ -158,4 +190,5 @@ services:
 
 volumes:
   neo4j-data:
+  dynamodb-data:
   s3-data:

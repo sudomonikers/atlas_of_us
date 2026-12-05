@@ -146,9 +146,7 @@ CC BY 4.0, and HPO's terms stay as HPO wrote them, with HPO credited wherever th
 A Person also carries Atlas's summary of everything they've added to Abilities, once they've asked for one: `abilitiesSummary`, a JSON
 string with a headline, an overview, a paragraph per area of abilities, strengths, what's worth working on and working
 around their conditions, `abilitiesSummaryAt`, and `abilitiesSummaryInput`, what it was written from, which tells when
-it's stale. `abilitiesSummaryAskedAt` and `abilitiesSummaryFailedAt` are when they last asked for one and when one last
-couldn't be written, and `abilitiesSummaryCharged` is whether a credit was spent on the last one asked for and is still
-spent.
+it's stale. When they last asked for one, and whether it failed, are on their account.
 
 
 ## Relationships

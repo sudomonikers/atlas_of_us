@@ -142,7 +142,7 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
         return Err("there are no body functions or parts in the graph. Run database/abilities_functions_seed.cypher and abilities_anatomy_seed.cypher".into());
     }
 
-    let mut codes = generate(graph, bedrock, model, &condition, &functions, &parts).await?;
+    let mut codes = generate(bedrock, model, &condition, &functions, &parts).await?;
     codes.retain(|c| functions.iter().chain(&parts).any(|p| &p.code == c));
     codes.sort();
     codes.dedup();
@@ -164,11 +164,11 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
 }
 
 //one bedrock call that picks the body functions and parts the condition affects
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, condition: &AddedCondition, functions: &[Target], parts: &[Target]) -> Result<Vec<String>, BoxError> {
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, condition: &AddedCondition, functions: &[Target], parts: &[Target]) -> Result<Vec<String>, BoxError> {
     let lines = |targets: &[Target]| targets.iter().map(|p| format!("{}: {} ({})", p.code, p.name, p.group)).collect::<Vec<_>>().join("\n");
     let prompt = AFFECTS_PROMPT.replace("{functions}", &lines(functions)).replace("{parts}", &lines(parts));
     let broader: Vec<Value> = condition.broader.iter().map(|b| json!({"name": b.name, "affects": b.affects})).collect();
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 2000,
         "system": [{"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}],

@@ -140,7 +140,7 @@ export const resetPassword = (phone: string, code: string, password: string) =>
 
 //opts the profile in or out of being seen by anyone. Private by default
 export const setPublic = async (on: boolean) => {
-  const person = await request<Person>('PUT', '/auth/public', { public: on });
+  const person = await request<Person>('PUT', '/profile/public', { public: on });
   if (session.status === 'authenticated') setSession({ ...session, person });
   return person;
 };
@@ -148,7 +148,7 @@ export const setPublic = async (on: boolean) => {
 //changes some of the logged in person's settings. The change shows straight away, and the api's answer replaces it
 export const setConfig = async (changes: Partial<Config>) => {
   if (session.status === 'authenticated') setSession({ ...session, config: { ...session.config, ...changes } });
-  const config = await request<Config>('PATCH', '/auth/config', changes);
+  const config = await request<Config>('PATCH', '/operations/settings', changes);
   if (session.status === 'authenticated') setSession({ ...session, config });
 };
 

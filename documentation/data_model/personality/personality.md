@@ -13,13 +13,12 @@ scores is in `documentation/architecture/personality.md`.
 | PersonalityTrait | `id`, `name`, `description`, `overview`, `highGood`, `lowGood`, `highWatch`, `lowWatch` | One of the 30 facets, the traits we measure |
 | PersonalityScenario | `id`, `name`, `title`, `order` | A scene. `order` is its place in play order, which also sets its scoring batch |
 | PersonalityScenarioQuestion | `id`, `key`, `order`, `prompt`, `real_life` | A question in a scene. `key` matches the prompt in the scene's script, the highest `order` is the last question, and `real_life` marks the question about the player's own life |
-| JobRunning | `id`, `kind`, `startedAt` | A scoring job in progress for a person, which locks their scenes until it's done |
 
 A Person also carries their personality report, once they've asked for one: `personalityReport`, a JSON string with a
 headline, an overview, a paragraph per domain, strengths and things to watch, and `personalityReportAt`.
 `personalityScoredAt` is when their trait scores were last worked out, which makes the report stale when it's later.
-`personalityReportAskedAt` and `personalityReportFailedAt` are when they last asked for one and when one last couldn't
-be written, and `personalityReportCharged` is whether a credit was spent on the last one asked for and is still spent.
+When they last asked for a report, whether it failed, and a scoring job running for them, which locks their scenes
+until it's done, are on their account.
 
 ## Relationships
 
@@ -30,7 +29,6 @@ be written, and `personalityReportCharged` is whether a credit was spent on the 
 | HAS_PERSONALITY_TRAIT | Person → PersonalityTrait | `value`, `confidence` | How much of the trait they have, from 0 to 1 with 0.5 typical, and how much their answers say about it. No relationship means unmeasured, not average |
 | HAS_QUESTION | PersonalityScenario → PersonalityScenarioQuestion | | A scene's questions |
 | ANSWERED | Person → PersonalityScenarioQuestion | `id`, `answer`, `reasoning`, `context`, `facets`, `answeredDate`, `scoring`, `contests` | Their answer, with what they saw before it. `scoring` is the evidence the scorer found in it, and `contests` the person's challenges to that evidence, both JSON lists |
-| HAS_JOB | Person → JobRunning | | A job running for them |
 | REQUIRES_TRAIT | DreyfusLevel → PersonalityTrait | `level`, `strength`, `reason` | A skill level that takes the trait (see the Skills graph) |
 | CORRESPONDS_TO | BodyFunction → PersonalityDomain or PersonalityTrait | `opposite` | An ICF temperament and personality function that matches the domain or trait, or its low end when `opposite` (see the Abilities graph) |
 | TAKES_TRAIT | Occupation → PersonalityTrait | `importance`, `opposite` | An occupation the trait matters to, or its low end when `opposite` (see the Occupations graph) |

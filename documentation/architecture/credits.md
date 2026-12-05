@@ -8,7 +8,7 @@ Your results, the **personality report** on My Personality, and **importing a re
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/credits/` | The Credits page, the balance in the nav, and the button a premium feature shows when they're out |
-| API | `application/apis/atlas-api/src/credits/` | The balance, buying through Stripe, and spending and giving back credits for every premium feature |
+| API | `application/apis/atlas-api/src/operations/credits/` | The balance, buying through Stripe, and spending and giving back credits for every premium feature |
 | Jobs | `application/apis/atlas-jobs/src/jobs/` | Each premium feature's job gives the credit back when it can't write |
 | Stripe | Stripe's dashboard | What's for sale and at what price, Checkout and the customer portal |
 
@@ -27,7 +27,7 @@ Your results, the **personality report** on My Personality, and **importing a re
 ## Settling a purchase
 The api asks Stripe what happened to a checkout, rather than waiting for Stripe to tell it.
 
-1. Each checkout a person starts is kept on them.
+1. Each checkout a person starts is kept with their account.
 2. When Stripe sends them back to the Credits page, the api reads that checkout from Stripe and adds what it bought.
    Each checkout is added once, however often it's read.
 3. A checkout they never came back from is settled the next time their credits are read, or they spend one. One that

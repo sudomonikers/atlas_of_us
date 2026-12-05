@@ -160,7 +160,7 @@ UNWIND [
 {}
 ] AS c
 MERGE (n:BodyFunction {{code: c.code}})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.name = c.name,
     n.group = c.group,
     n.subgroup = c.subgroup,

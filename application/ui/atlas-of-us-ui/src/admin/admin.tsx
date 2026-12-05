@@ -5,15 +5,12 @@ import { RequireLogin } from '../auth/require-login';
 import { navigate, usePath } from '../router';
 import { Nav } from '../shared_components/nav';
 import {
-  decideOrganization,
   getEmail,
   listEmails,
-  listWaitingOrganizations,
   replyToEmail,
   type Contact,
   type Email,
   type EmailSummary,
-  type WaitingOrganization,
 } from './api';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Dots, Thinking } from '../shared_components/thinking';
@@ -75,7 +72,6 @@ function Inbox({ emailId }: { emailId?: string }) {
       }
     >
       {error && <AtlasError message={error} />}
-      <WaitingOrganizations />
       <div style={styles.columns}>
         <section style={styles.listPanel} className="comic-panel" aria-label="Inbox">
           <h2 style={styles.panelTitle}>Inbox {emails && <span style={styles.count}>{emails.length}</span>}</h2>
@@ -248,60 +244,6 @@ function ReplyForm({ to, onSend }: { to?: string; onSend: (body: string) => Prom
  * pieces
  * ------------------------------------------------------------------------------------------- */
 
-/* ---------------------------------------------------------------------------------------------
- * organizations asking for a data API account, each approved or declined by hand. Only shown while any are waiting
- * ------------------------------------------------------------------------------------------- */
-
-function WaitingOrganizations() {
-  const [waiting, setWaiting] = useState<WaitingOrganization[]>([]);
-  const [deciding, setDeciding] = useState<string>();
-  const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    listWaitingOrganizations().then(setWaiting, (e) => setError(message(e)));
-  }, []);
-
-  const decide = (o: WaitingOrganization, approve: boolean) => {
-    if (!approve && !window.confirm(`Decline ${o.name}? They can ask again.`)) return;
-    setDeciding(o.id);
-    setError(undefined);
-    decideOrganization(o.id, approve)
-      .then(() => setWaiting((list) => list.filter((w) => w.id !== o.id)))
-      .catch((e) => setError(message(e)))
-      .finally(() => setDeciding(undefined));
-  };
-
-  if (waiting.length === 0 && !error) return null;
-  return (
-    <section style={styles.orgPanel} className="comic-panel" aria-label="Organizations waiting">
-      <h2 style={styles.panelTitle}>
-        Organizations waiting <span style={styles.count}>{waiting.length}</span>
-      </h2>
-      {error && <AtlasError message={error} />}
-      <ul style={styles.list}>
-        {waiting.map((o) => (
-          <li key={o.id} style={styles.orgRow}>
-            <div style={styles.orgText}>
-              <strong style={styles.rowFrom}>{o.name}</strong>
-              <span style={styles.rowPreview}>
-                Asked by {o.owner || 'someone'}
-                {o.owner_email && ` <${o.owner_email}>`}
-                {o.requested_at && ` on ${shortDate(o.requested_at)}`} · {o.worked_there} in the Atlas worked there
-              </span>
-            </div>
-            <button className="comic-lift" style={styles.small} disabled={deciding === o.id} onClick={() => decide(o, false)}>
-              Decline
-            </button>
-            <button className="comic-lift" style={styles.approve} disabled={deciding === o.id} onClick={() => decide(o, true)}>
-              Approve
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function Shell({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
     <div style={styles.page} className="comic-page">
@@ -391,27 +333,6 @@ const styles: Record<string, CSSProperties> = {
     gap: 12,
   },
   small: { ...button, padding: '4px 14px', background: ivory, color: gunmetal, fontSize: 20 },
-  approve: { ...button, padding: '4px 14px', background: brownRed, color: ivory, fontSize: 20 },
-  orgPanel: {
-    margin: '0 0 24px',
-    padding: '16px 20px',
-    background: '#fff',
-    borderRadius: 'var(--wobbly)',
-  },
-  orgRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 10,
-    padding: '8px 0',
-  },
-  orgText: {
-    flex: '1 1 300px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 2,
-    minWidth: 0,
-  },
   notice: {
     fontSize: 24,
   },

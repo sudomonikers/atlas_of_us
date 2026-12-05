@@ -95,19 +95,19 @@ export interface MapSkill extends SkillRef {
 }
 
 //every skill, for the Skills Explorer's map
-export const getSkillMap = () => request<MapSkill[]>('GET', '/skills/map');
+export const getSkillMap = () => request<MapSkill[]>('GET', '/atlas/skills/map');
 
 //the closest skills to what was typed, each with its broader skills
-export const searchSkills = (q: string) => request<SkillSummary[]>('GET', `/skills/search?q=${encodeURIComponent(q)}`);
+export const searchSkills = (q: string) => request<SkillSummary[]>('GET', `/atlas/skills/search?q=${encodeURIComponent(q)}`);
 
 //runs the gates and the resolver on what the user typed
-export const askForSkill = (query: string) => request<AskOutcome>('POST', '/skills', { query });
+export const askForSkill = (query: string) => request<AskOutcome>('POST', '/atlas/skills', { query });
 
-export const getSkill = (id: string) => request<Skill>('GET', `/skills/${encodeURIComponent(id)}`);
+export const getSkill = (id: string) => request<Skill>('GET', `/atlas/skills/${encodeURIComponent(id)}`);
 
 //asks for a stub or failed skill to be filled. Anything else is left as it is, so it's safe to call on every open, then
 //poll getSkill until it's ready
-export const requestFill = (id: string) => request<{ status: SkillStatus }>('POST', `/skills/${encodeURIComponent(id)}/fill`);
+export const requestFill = (id: string) => request<{ status: SkillStatus }>('POST', `/atlas/skills/${encodeURIComponent(id)}/fill`);
 
 //a skill linked to another. A prerequisite carries how essential the strongest link between their levels is, 0 to 1
 export interface Neighbor extends SkillRef {
@@ -163,11 +163,11 @@ export interface AbilityLink {
 }
 
 //the skills around a skill: the first page of each way it links, and the skill itself without its levels
-export const getNeighbors = (id: string) => request<Neighbors>('GET', `/skills/${encodeURIComponent(id)}/neighbors`);
+export const getNeighbors = (id: string) => request<Neighbors>('GET', `/atlas/skills/${encodeURIComponent(id)}/neighbors`);
 
 //the next page of one way a skill links, from `skip`
 export const getNeighborPage = (id: string, group: PagedGroup, skip: number) =>
-  request<Group>('GET', `/skills/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
+  request<Group>('GET', `/atlas/skills/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
 
 //a personality trait and a page of the skills whose levels take it, strongest first, with how many take it in all
 export interface TraitSkills {
@@ -178,7 +178,7 @@ export interface TraitSkills {
 
 //the skills that take a trait, from `skip`. The route belongs to the Personality module
 export const getTraitSkills = (id: string, skip = 0) =>
-  request<TraitSkills>('GET', `/personality/traits/${encodeURIComponent(id)}/skills?skip=${skip}`);
+  request<TraitSkills>('GET', `/atlas/personality/traits/${encodeURIComponent(id)}/skills?skip=${skip}`);
 
 //where the logged in user is with a skill: the Dreyfus level they've reached (ACHIEVED), if they've placed themselves
 //on it, when they got there if they said, and their evidence for it
@@ -206,7 +206,7 @@ export interface AchievedSkill {
   evidence: Evidence[];
 }
 
-const achievementPath = (id: string) => `/skills/${encodeURIComponent(id)}/achievement`;
+const achievementPath = (id: string) => `/profile/skills/${encodeURIComponent(id)}/achievement`;
 
 export const getAchievement = (id: string) => request<Achievement>('GET', achievementPath(id));
 
@@ -219,10 +219,10 @@ export const setAchievement = (id: string, rank: number, achievedOn: string | nu
 export const removeAchievement = (id: string) => request<void>('DELETE', achievementPath(id));
 
 //adding the logged in user's evidence about a skill, once they've placed themselves on it
-export const skillEvidence = (id: string) => evidenceApi(`/skills/${encodeURIComponent(id)}`);
+export const skillEvidence = (id: string) => evidenceApi(`/profile/skills/${encodeURIComponent(id)}`);
 
 //every skill the logged in user has placed themselves on, highest level first
-export const getAchievements = () => request<AchievedSkill[]>('GET', '/skills/achievements');
+export const getAchievements = () => request<AchievedSkill[]>('GET', '/profile/skills/achievements');
 
 //when someone reached a level, YYYY-MM-DD, as a month and year, e.g. March 2024
 export function monthYear(date: string) {
@@ -247,7 +247,7 @@ export interface NextStep extends Requirements {
 }
 
 //the next level of every ready skill the logged in user is on below Expert
-export const getNextSteps = () => request<NextStep[]>('GET', '/skills/next-steps');
+export const getNextSteps = () => request<NextStep[]>('GET', '/profile/skills/next-steps');
 
 //a skill of the logged in user's that a suggestion comes from, with the level they're at when it needs the suggestion
 export interface SuggestedBy {
@@ -266,10 +266,10 @@ export interface Suggestion {
 }
 
 //the skills the logged in user probably has, most essential first
-export const getSuggestions = () => request<Suggestion[]>('GET', '/skills/suggestions');
+export const getSuggestions = () => request<Suggestion[]>('GET', '/profile/skills/suggestions');
 
 //says the logged in user doesn't have a skill, so it isn't suggested again. Placing themselves on it takes this back
-export const doesNotHave = (id: string) => request<void>('PUT', `/skills/${encodeURIComponent(id)}/does-not-have`);
+export const doesNotHave = (id: string) => request<void>('PUT', `/profile/skills/${encodeURIComponent(id)}/does-not-have`);
 
 //a trait a skill's levels take, where the level pulls on it, and the logged in user's score on it, 0 to 1
 export interface FitTrait {
@@ -292,7 +292,7 @@ export interface Fits {
 }
 
 //how well the logged in user's personality suits skills
-export const getPersonalityFits = () => request<Fits>('GET', '/skills/personality-fits');
+export const getPersonalityFits = () => request<Fits>('GET', '/profile/skills/personality-fits');
 
 //a level someone reached in a skill, and when
 export interface TimelineStep {
@@ -307,7 +307,7 @@ export interface TimelineSkill {
 }
 
 //the logged in user's timeline, the skill they started earliest first
-export const getTimeline = () => request<TimelineSkill[]>('GET', '/skills/timeline');
+export const getTimeline = () => request<TimelineSkill[]>('GET', '/profile/skills/timeline');
 
 //a level of a skill the logged in user wants to reach, where they are now, and what the level takes
 export interface Goal extends Requirements {
@@ -321,9 +321,9 @@ export interface Goal extends Requirements {
 }
 
 //the logged in user's goals: the ones still to reach first, soonest date first, then the ones they've reached
-export const getGoals = () => request<Goal[]>('GET', '/skills/goals');
+export const getGoals = () => request<Goal[]>('GET', '/profile/skills/goals');
 
-const goalPath = (id: string) => `/skills/${encodeURIComponent(id)}/goal`;
+const goalPath = (id: string) => `/profile/skills/${encodeURIComponent(id)}/goal`;
 
 //sets the level of a skill the logged in user wants to reach, above the one they're at, and when by if they say
 export const setGoal = (id: string, rank: number, by: string | null) => request<void>('PUT', goalPath(id), { rank, by });
@@ -342,14 +342,14 @@ export interface Practice {
 }
 
 //every skill the logged in user is on with how much they practice it, the most practiced first
-export const getPractice = () => request<Practice[]>('GET', '/skills/practice');
+export const getPractice = () => request<Practice[]>('GET', '/profile/skills/practice');
 
 //the most hours a week anyone can say they practice a skill, as the api allows
 export const MAX_PRACTICE_HOURS = 100;
 
 //sets how many hours a week the logged in user practices a skill they're on. 0 says they don't practice it now
 export const setPractice = (id: string, hoursPerWeek: number) =>
-  request<void>('PUT', `/skills/${encodeURIComponent(id)}/practice`, { hours_per_week: hoursPerWeek });
+  request<void>('PUT', `/profile/skills/${encodeURIComponent(id)}/practice`, { hours_per_week: hoursPerWeek });
 
 //hours a week in words, e.g. "1.5 hours a week"
 export function hoursAWeek(hours: number) {
@@ -393,10 +393,10 @@ export interface SkillFeelings {
 }
 
 //every skill the logged in user has feelings about
-export const getFeelings = () => request<SkillFeelings[]>('GET', '/skills/feelings');
+export const getFeelings = () => request<SkillFeelings[]>('GET', '/profile/skills/feelings');
 
 //sets every way the logged in user feels about a skill, in place of what they felt before. An empty list clears them
-export const setFeelings = (id: string, feelings: Feeling[]) => request<void>('PUT', `/skills/${encodeURIComponent(id)}/feelings`, feelings);
+export const setFeelings = (id: string, feelings: Feeling[]) => request<void>('PUT', `/profile/skills/${encodeURIComponent(id)}/feelings`, feelings);
 
 //a skill's feelings button: the feelings in short, or a question until they've said any
 export function feelingsLabel(feelings: Feeling[]) {

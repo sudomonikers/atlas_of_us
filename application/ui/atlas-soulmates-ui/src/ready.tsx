@@ -18,7 +18,7 @@ export default function Ready() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    request<Profile>('GET', `/profiles/${encodeURIComponent(username)}`).then(setProfile, (e: Error) => setError(e.message));
+    request<Profile>('GET', `/profile/people/${encodeURIComponent(username)}`).then(setProfile, (e: Error) => setError(e.message));
   }, [username]);
 
   if (error) return <p className="page error">{error}</p>;

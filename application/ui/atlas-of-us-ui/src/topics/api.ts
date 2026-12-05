@@ -75,19 +75,19 @@ export interface MapTopic extends TopicRef {
 }
 
 //every topic, for the map in Explore
-export const getTopicMap = () => request<MapTopic[]>('GET', '/topics/map');
+export const getTopicMap = () => request<MapTopic[]>('GET', '/atlas/topics/map');
 
 //the closest topics to what was typed, each with its broader topics
-export const searchTopics = (q: string) => request<TopicSummary[]>('GET', `/topics/search?q=${encodeURIComponent(q)}`);
+export const searchTopics = (q: string) => request<TopicSummary[]>('GET', `/atlas/topics/search?q=${encodeURIComponent(q)}`);
 
 //runs the gates and the resolver on what the user typed
-export const askForTopic = (query: string) => request<AskOutcome>('POST', '/topics', { query });
+export const askForTopic = (query: string) => request<AskOutcome>('POST', '/atlas/topics', { query });
 
-export const getTopic = (id: string) => request<Topic>('GET', `/topics/${encodeURIComponent(id)}`);
+export const getTopic = (id: string) => request<Topic>('GET', `/atlas/topics/${encodeURIComponent(id)}`);
 
 //asks for a stub or failed topic to be filled. Anything else is left as it is, so it's safe to call on every open, then
 //poll getTopic until it's ready
-export const requestFill = (id: string) => request<{ status: TopicStatus }>('POST', `/topics/${encodeURIComponent(id)}/fill`);
+export const requestFill = (id: string) => request<{ status: TopicStatus }>('POST', `/atlas/topics/${encodeURIComponent(id)}/fill`);
 
 //something linked to a topic or an Idea. A topic or a skill has a status and an Idea a type. A skill that needs a
 //topic has the strength of its strongest link and the rank of the deepest Bloom level it needs
@@ -120,11 +120,11 @@ export interface Neighbors {
 }
 
 //what's around a topic: the first page of each way it links, and the topic itself without its levels
-export const getNeighbors = (id: string) => request<Neighbors>('GET', `/topics/${encodeURIComponent(id)}/neighbors`);
+export const getNeighbors = (id: string) => request<Neighbors>('GET', `/atlas/topics/${encodeURIComponent(id)}/neighbors`);
 
 //the next page of one way a topic links, from `skip`
 export const getNeighborPage = (id: string, group: PagedGroup, skip: number) =>
-  request<Group>('GET', `/topics/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
+  request<Group>('GET', `/atlas/topics/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
 
 //the ways an Idea links, all of them a page at a time
 export type IdeaGroupName = 'topics' | 'requires' | 'required_by' | 'analogous';
@@ -138,11 +138,11 @@ export interface IdeaNeighbors {
 }
 
 //an Idea and the first page of each way it links
-export const getIdea = (id: string) => request<IdeaNeighbors>('GET', `/topics/ideas/${encodeURIComponent(id)}`);
+export const getIdea = (id: string) => request<IdeaNeighbors>('GET', `/atlas/topics/ideas/${encodeURIComponent(id)}`);
 
 //the next page of one way an Idea links, from `skip`
 export const getIdeaPage = (id: string, group: IdeaGroupName, skip: number) =>
-  request<Group>('GET', `/topics/ideas/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
+  request<Group>('GET', `/atlas/topics/ideas/${encodeURIComponent(id)}/neighbors/${group}?skip=${skip}`);
 
 
 //where the logged in user is with a topic: the Bloom level they've reached (ENGAGES_TOPIC), if they've placed
@@ -160,7 +160,7 @@ export interface EngagedTopic {
   evidence: Evidence[];
 }
 
-const engagementPath = (id: string) => `/topics/${encodeURIComponent(id)}/engagement`;
+const engagementPath = (id: string) => `/profile/topics/${encodeURIComponent(id)}/engagement`;
 
 export const getEngagement = (id: string) => request<Engagement>('GET', engagementPath(id));
 
@@ -171,10 +171,10 @@ export const setEngagement = (id: string, rank: number) => request<void>('PUT', 
 export const removeEngagement = (id: string) => request<void>('DELETE', engagementPath(id));
 
 //adding the logged in user's evidence about a topic, once they've placed themselves on it
-export const topicEvidence = (id: string) => evidenceApi(`/topics/${encodeURIComponent(id)}`);
+export const topicEvidence = (id: string) => evidenceApi(`/profile/topics/${encodeURIComponent(id)}`);
 
 //every topic the logged in user has placed themselves on, deepest first
-export const getEngagements = () => request<EngagedTopic[]>('GET', '/topics/engagements');
+export const getEngagements = () => request<EngagedTopic[]>('GET', '/profile/topics/engagements');
 
 //a collection, a group of topics to go through in order, without its topics
 export interface CollectionSummary {
@@ -201,9 +201,9 @@ export interface Collection {
   topics: CollectionTopic[]; //in order
 }
 
-export const getCollections = () => request<CollectionSummary[]>('GET', '/collections');
+export const getCollections = () => request<CollectionSummary[]>('GET', '/instrument/collections');
 
-export const getCollection = (id: string) => request<Collection>('GET', `/collections/${encodeURIComponent(id)}`);
+export const getCollection = (id: string) => request<Collection>('GET', `/instrument/collections/${encodeURIComponent(id)}`);
 
 //a question about a topic, without its answer
 export interface Question {
@@ -225,8 +225,8 @@ export interface Answered {
 //the question to ask next about a topic: its highest, or the next below the last they got wrong. None once they're
 //done with it
 export const nextQuestion = (topicId: string) =>
-  request<{ question: Question | null }>('GET', `/topics/${encodeURIComponent(topicId)}/question`);
+  request<{ question: Question | null }>('GET', `/instrument/quiz/topics/${encodeURIComponent(topicId)}/question`);
 
 //answers a question with the index of a choice, or null when they don't know it
 export const answer = (questionId: string, choice: number | null) =>
-  request<Answered>('POST', `/topics/questions/${encodeURIComponent(questionId)}/answer`, { choice });
+  request<Answered>('POST', `/instrument/quiz/questions/${encodeURIComponent(questionId)}/answer`, { choice });

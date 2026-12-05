@@ -4,6 +4,30 @@ This is the big one. Most of the app is inside the data. The core idea is that t
 ## Ids
 Every node or relationship referred to from outside the database (in the UI, a URL, a job or an event) has an `id`: a uuid set when it's created, unique for its label. Seeded nodes are matched on their natural key, such as a trait's `name`, and keep their `id` when the seed is re-run.
 
+## The Three Parts
+Every node carries one of three labels beside its own, which says what part of the Atlas it is:
+
+| Label | What it is | Nodes |
+|---|---|---|
+| `Atlas` | The model of what any person can be, and the world they live in | Topic, Idea, BloomLevel, Skill, DreyfusLevel, Ability, BodyFunction, BodyPart, Condition, Characteristic, PersonalityDomain, PersonalityTrait, Occupation, WorkDemand, Organization |
+| `Profile` | What is known about one person | Person, Evidence, Achievement |
+| `Instrument` | How the Atlas measures people | PersonalityScenario, PersonalityScenarioQuestion, QuizQuestion, Collection, Measurement, MeasurementNorm, AbilityTip |
+
+`MATCH (n:Atlas)` is the model alone, and the relationships among Atlas nodes are the model's. A relationship that
+touches a Profile node is that person's: their level in a skill, their score on a trait, the people they know. Every
+write that makes a node gives it its part.
+
+```cypher
+(:Skill:Atlas {name: "Bread Baking"})-[:HAS_LEVEL]->(:DreyfusLevel:Novice:Atlas {rank: 1})
+(andrew:Person:Profile)-[:REACHED]->(:DreyfusLevel:Novice:Atlas {rank: 1})
+(:QuizQuestion:Instrument)-[:TESTS]->(:BloomLevel:Apply:Atlas {rank: 3})
+```
+
+Records about running the Atlas live beside the graph, in DynamoDB tables (`application/infrastructure/dynamodb_tables.json`):
+each person's account, one-time phone codes, checkouts, API keys, switches, feedback, email replies, and the data API's
+organization accounts, keys and usage. Each refers to the graph by an `id`, such as a Person's or an Organization's. See
+`documentation/architecture/ADRs/hub_and_spokes.md`.
+
 ## Individual Possibilities Graphs
 The following sections are the core graphs related to all a human can be individually. In each of the graphs we will follow several People to see how they interact with the graph. Here is each person's node, which we will reference for the rest of this document:
 ```cypher
@@ -11,58 +35,14 @@ CREATE (andrew:Person {id: "0b6f3c1e-2d4a-4c8e-9f1a-7e5d2b8c4a10", name: "Andrew
 CREATE (lulu:Person {id: "9c2e7a4b-5f1d-4e3a-8b6c-1d0f9e8a7b23", name: "Lulu Li", username: "lzy7717"});
 ```
 
-A Person with an account signs in as a user in the Atlas's Cognito user pool (`infrastructure/cognito.tf`), which holds
-their password. `cognitoSub` (unique) is that user's `sub`, the subject of every access token they're given, and is how
-the api finds who's calling.
+A Person with an account has a `username`, which only an account has, their `phone` and `email` (each unique),
+`firstName`, `lastName`, `birthday`, and `public`, whether anyone can see their profile. They sign in as a user in the
+Atlas's Cognito user pool (`infrastructure/cognito.tf`), which holds their password. Their account, in the
+atlas-accounts table, holds that user's `sub`, their credits and subscription, their settings in the app, and where
+each paid write is.
 
-A Person's settings in the app are on their PersonConfig, made the first time they change one. A setting that isn't there is at its default, false.
-
-| Property | Meaning |
-|---|---|
-| `abilitiesIntroSeen` | They've been through the story that opens Abilities |
-| `personalityIntroSeen` | They've been through the story that opens Personality |
-| `sceneStartNoteHidden` | They've turned off the note on getting the most out of a scene |
-
-```cypher
-(andrew)-[:HAS_CONFIG]->(:PersonConfig {abilitiesIntroSeen: true})
-```
-
-A Person's credits pay for Atlas's written summaries (`documentation/architecture/credits.md`). `credits` is how many
-they have left, starting at 3. While they're subscribed, `subscribedUntil` is when the period they've paid for ends,
-and `stripeSubscriptionId` is their subscription. `stripeCustomerId` is who they are at Stripe once they've bought
-anything. Each Stripe checkout they start is a Checkout, with `settledAt` once what it bought has been added.
-
-| Label | Key properties | What it is |
-|---|---|---|
-| Checkout | `id` (unique, the Stripe Checkout Session's), `kind` (`pack` or `subscription`), `createdAt`, `settledAt` | A purchase they started |
-
-```cypher
-(andrew)-[:CHECKED_OUT]->(:Checkout {id: "cs_test_a1B2c3", kind: "pack", settledAt: datetime()})
-```
-
-A person signs up, and resets a forgotten password, with a one-time code texted to their phone. The code is on a
-PhoneCode for the number, which stands on its own and is deleted when the account is made or the password reset. Each
-number has one, holding the last code sent to it.
-
-| Label | Key properties | What it is |
-|---|---|---|
-| PhoneCode | `phone` (unique, +E.164), `code`, `expiresAt`, `tries` (wrong codes entered), `sentAt`, `dayStart`, `sendsToday` | The code that shows a person has the phone they're signing up or resetting a password with |
-
-```cypher
-(:PhoneCode {phone: "+15555550123", code: "482913", expiresAt: datetime() + duration({minutes: 10}), tries: 0})
-```
-
-A person's agents read their Atlas through the MCP server (`documentation/architecture/mcp.md`) with an API key the
-person makes. The key itself is shown to them once; its ApiKey holds a SHA-256 hash of it, which is how the api finds
-the key a call presents. Revoking a key deletes its ApiKey.
-
-| Label | Key properties | What it is |
-|---|---|---|
-| ApiKey | `id`, `hash` (unique), `name`, `prefix` (the key's first characters, to tell keys apart), `createdAt`, `lastUsedAt` | A key one of their agents calls with |
-
-```cypher
-(andrew)-[:HAS_API_KEY]->(:ApiKey {id: "5d1e...", name: "Claude Code on my laptop", prefix: "atlas_sk_7Hq2", createdAt: datetime()})
-```
+A Person without an account is one someone imported into their people (see the Social graph). They have a `name`, and
+the `emails`, `phones` and `linkedin` address imported for them.
 
 ### Personality Graph
 We model a person's personality with the Big Five: Openness, Conscientiousness, Extraversion, Agreeableness and
@@ -79,13 +59,12 @@ scores is in `documentation/architecture/personality.md`.
 | PersonalityTrait | `id`, `name`, `description`, `overview`, `highGood`, `lowGood`, `highWatch`, `lowWatch` | One of the 30 facets, the traits we measure |
 | PersonalityScenario | `id`, `name`, `title`, `order` | A scene. `order` is its place in play order, which also sets its scoring batch |
 | PersonalityScenarioQuestion | `id`, `key`, `order`, `prompt`, `real_life` | A question in a scene. `key` matches the prompt in the scene's script, the highest `order` is the last question, and `real_life` marks the question about the player's own life |
-| JobRunning | `id`, `kind`, `startedAt` | A scoring job in progress for a person, which locks their scenes until it's done |
 
 A Person also carries their personality report, once they've asked for one: `personalityReport`, a JSON string with a
 headline, an overview, a paragraph per domain, strengths and things to watch, and `personalityReportAt`.
 `personalityScoredAt` is when their trait scores were last worked out, which makes the report stale when it's later.
-`personalityReportAskedAt` and `personalityReportFailedAt` are when they last asked for one and when one last couldn't
-be written, and `personalityReportCharged` is whether a credit was spent on the last one asked for and is still spent.
+When they last asked for a report, whether it failed, and a scoring job running for them, which locks their scenes
+until it's done, are on their account.
 
 #### Relationships
 
@@ -96,7 +75,6 @@ be written, and `personalityReportCharged` is whether a credit was spent on the 
 | HAS_PERSONALITY_TRAIT | Person → PersonalityTrait | `value`, `confidence` | How much of the trait they have, from 0 to 1 with 0.5 typical, and how much their answers say about it. No relationship means unmeasured, not average |
 | HAS_QUESTION | PersonalityScenario → PersonalityScenarioQuestion | | A scene's questions |
 | ANSWERED | Person → PersonalityScenarioQuestion | `id`, `answer`, `reasoning`, `context`, `facets`, `answeredDate`, `scoring`, `contests` | Their answer, with what they saw before it. `scoring` is the evidence the scorer found in it, and `contests` the person's challenges to that evidence, both JSON lists |
-| HAS_JOB | Person → JobRunning | | A job running for them |
 | REQUIRES_TRAIT | DreyfusLevel → PersonalityTrait | `level`, `strength`, `reason` | A skill level that takes the trait (see the Skills graph) |
 | CORRESPONDS_TO | BodyFunction → PersonalityDomain or PersonalityTrait | `opposite` | An ICF temperament and personality function that matches the domain or trait, or its low end when `opposite` (see the Abilities graph) |
 | TAKES_TRAIT | Occupation → PersonalityTrait | `importance`, `opposite` | An occupation the trait matters to, or its low end when `opposite` (see the Occupations graph) |
@@ -467,9 +445,7 @@ CC BY 4.0, and HPO's terms stay as HPO wrote them, with HPO credited wherever th
 A Person also carries Atlas's summary of everything they've added to Abilities, once they've asked for one: `abilitiesSummary`, a JSON
 string with a headline, an overview, a paragraph per area of abilities, strengths, what's worth working on and working
 around their conditions, `abilitiesSummaryAt`, and `abilitiesSummaryInput`, what it was written from, which tells when
-it's stale. `abilitiesSummaryAskedAt` and `abilitiesSummaryFailedAt` are when they last asked for one and when one last
-couldn't be written, and `abilitiesSummaryCharged` is whether a credit was spent on the last one asked for and is still
-spent.
+it's stale. When they last asked for one, and whether it failed, are on their account.
 
 
 #### Relationships
@@ -670,8 +646,8 @@ with, and where each has worked. People come in from an export of their contacts
 `documentation/architecture/social.md`).
 
 Everyone is a Person, once, however many people know them. Someone who isn't on the Atlas is a stub: a Person without
-a `username`, with `id`, `name` and `createdAt`, and the emails, phones and LinkedIn profile they're reached at on their
-PersonConfig. A stub holds what was imported or added about them, and everyone who has them in their people shares it.
+a `username`, with `id`, `name` and `createdAt`, and the emails, phones and LinkedIn profile they're reached at. A stub
+holds what was imported or added about them, and everyone who has them in their people shares it.
 They're matched on those, and an account on its own `email` and `phone`, so two people who both have them in their
 contacts have the same Person. When they make an account with an email or phone their stub has, the stub becomes their
 account and what they set replaces what was imported.
@@ -685,7 +661,7 @@ only by them when it's private.
 |---|---|---|
 | Organization | `id` (unique), `key` (unique), `name`, `createdAt` | Somewhere people work. `key` is its name without case, punctuation or a legal ending, so Acme, Inc. and ACME are one |
 
-A stub's PersonConfig has:
+A stub's contact details are on its Person:
 
 | Property | Meaning |
 |---|---|
@@ -728,49 +704,22 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
 #### Example
 ```cypher
 // Andrew's mother isn't on the Atlas. Lulu works with Andrew
-(mom:Person {id: "3f0a...", name: "Mom", createdAt: datetime()})-[:HAS_CONFIG]->(:PersonConfig {phones: ["+15551234567"]})
+(mom:Person:Profile {id: "3f0a...", name: "Mom", createdAt: datetime(), phones: ["+15551234567"]})
 (andrew)-[:HAS_CONTACT {source: "vcard"}]->(mom)
 (andrew)-[:FAMILY_OF {id: "8d2c...", by: andrew.id, since: "1993"}]->(mom)
 (andrew)-[:HAS_CONTACT {source: "linkedin", note: "met at the 2021 offsite"}]->(lulu)
 (andrew)-[:COLLEAGUE_OF {id: "c71e...", by: andrew.id, closeness: 3, since: "2021-03-12"}]->(lulu)
 
 // both work at Northwind, as Andrew says
-(northwind:Organization {key: "northwind analytics", name: "Northwind Analytics"})
+(northwind:Organization:Atlas {key: "northwind analytics", name: "Northwind Analytics"})
 (andrew)-[:WORKED_AT {id: "1b9f...", by: andrew.id, title: "Data Engineer", from: "2020-06"}]->(northwind)
 (lulu)-[:WORKED_AT {id: "a40d...", by: andrew.id, title: "Engineering Manager"}]->(northwind)
 ```
 
 #### Organizations as accounts
-An organization can hold an account on the data API (`documentation/architecture/data_api.md`), which it pays for per
-call. A person asks for one for an Organization, which is `pending` until an admin approves it as `verified` or declines
-it. The person who asked owns it, and its members are linked by `MEMBER_OF`, apart from where anyone says people worked.
-
-| Property on Organization | Meaning |
-|---|---|
-| `status` | `pending`, `verified` or `declined`, once someone has asked for an account. Missing for the rest |
-| `requestedAt`, `verifiedAt` | When it was asked for, and approved |
-| `stripeCustomerId`, `stripeSubscriptionItemId` | Who it is at Stripe, and the metered price it's billed on, once billing is set up |
-
-| Label | Key properties | What it is |
-|---|---|---|
-| OrganizationKey | `id` (unique), `hash` (unique, SHA-256 of the key), `name`, `prefix`, `createdAt`, `lastUsedAt` | A key the organization calls the data API with. The key itself is shown once |
-| Usage | `id` (unique, `<key id>@<hour>`), `hour` (the hour's start), `calls`, `reportedAt` (when it was sent to Stripe) | How many calls a key made in an hour, for billing (`documentation/architecture/metering.md`) |
-
-| Relationship | From → To | Properties | Meaning |
-|---|---|---|---|
-| MEMBER_OF | Person → Organization | `role` (`owner` or `member`), `since` | Someone who can act for the organization's account |
-| HAS_API_KEY | Organization → OrganizationKey | | One of its keys. Revoking a key deletes it, and its Usage stays with the organization |
-| USED | OrganizationKey → Usage | | The key's calls in an hour |
-| HAD_USAGE | Organization → Usage | | Every hour of the organization's calls, kept when a key is revoked |
-
-`OrganizationKey.id`, `OrganizationKey.hash` and `Usage.id` are unique, and `Usage.reportedAt` and `Organization.status` are indexed (migration
-`033_data_api.cypher`).
-
-```cypher
-(northwind)-[:HAS_API_KEY]->(k:OrganizationKey {name: "Analytics team", prefix: "atlas_co_8Rk2", createdAt: datetime()})
-(lulu)-[:MEMBER_OF {role: "owner", since: datetime()}]->(northwind {status: "verified"})
-(northwind)-[:HAD_USAGE]->(u:Usage {hour: datetime("2026-12-03T14:00:00Z"), calls: 347})<-[:USED]-(k)
-```
+An Organization can hold an account on the data API (`documentation/architecture/data_api.md`). The account, its keys
+and its calls are records of the data spoke, in DynamoDB, keyed by the Organization's `id`, so the Organization in the
+graph is the same whether or not it has one.
 
 ### Things Graph
 

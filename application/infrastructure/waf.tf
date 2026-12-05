@@ -139,7 +139,7 @@ resource "aws_wafv2_web_acl" "cdn" {
     }
   }
 
-  # each rescore is a full bedrock call
+  # each scoring is a full bedrock call
   rule {
     name     = "rate-limit-rescore"
     priority = 3
@@ -159,16 +159,34 @@ resource "aws_wafv2_web_acl" "cdn" {
         evaluation_window_sec = local.waf_window_seconds
         aggregate_key_type    = "IP"
 
+        # asking for scoring, which is a POST: the page polls the same path with GETs while it runs
         scope_down_statement {
-          byte_match_statement {
-            search_string         = "/api/personality/rescore"
-            positional_constraint = "EXACTLY"
-            field_to_match {
-              uri_path {}
+          and_statement {
+            statement {
+              byte_match_statement {
+                search_string         = "/api/profile/personality/scoring"
+                positional_constraint = "EXACTLY"
+                field_to_match {
+                  uri_path {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "LOWERCASE"
+                }
+              }
             }
-            text_transformation {
-              priority = 0
-              type     = "LOWERCASE"
+            statement {
+              byte_match_statement {
+                search_string         = "POST"
+                positional_constraint = "EXACTLY"
+                field_to_match {
+                  method {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
             }
           }
         }
@@ -369,7 +387,7 @@ resource "aws_wafv2_web_acl" "cdn" {
               or_statement {
                 statement {
                   byte_match_statement {
-                    search_string         = "/api/profiles/"
+                    search_string         = "/api/profile/people/"
                     positional_constraint = "STARTS_WITH"
                     field_to_match {
                       uri_path {}

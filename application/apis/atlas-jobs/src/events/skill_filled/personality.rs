@@ -138,16 +138,16 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
     }
     drop(rows);
 
-    let requirements = keep(generate(graph, bedrock, model, &skill, &traits).await?, &traits);
+    let requirements = keep(generate(bedrock, model, &skill, &traits).await?, &traits);
     save(graph, skill_id, &requirements).await?;
     tracing::info!(requirements = requirements.len(), "linked the skill to traits");
     Ok(true)
 }
 
 //one bedrock call that names the traits each level takes
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill, traits: &[Trait]) -> Result<Vec<LlmRequirement>, BoxError> {
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill, traits: &[Trait]) -> Result<Vec<LlmRequirement>, BoxError> {
     let traits = traits.iter().map(|t| format!("- {}: {}", t.name, t.description)).collect::<Vec<_>>().join("\n");
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 8000,
         "system": [{"type": "text", "text": REQUIREMENTS_PROMPT.replace("{traits}", &traits), "cache_control": {"type": "ephemeral"}}],

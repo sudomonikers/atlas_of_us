@@ -4,8 +4,8 @@ with, and where each has worked. People come in from an export of their contacts
 `documentation/architecture/social.md`).
 
 Everyone is a Person, once, however many people know them. Someone who isn't on the Atlas is a stub: a Person without
-a `username`, with `id`, `name` and `createdAt`, and the emails, phones and LinkedIn profile they're reached at on their
-PersonConfig. A stub holds what was imported or added about them, and everyone who has them in their people shares it.
+a `username`, with `id`, `name` and `createdAt`, and the emails, phones and LinkedIn profile they're reached at. A stub
+holds what was imported or added about them, and everyone who has them in their people shares it.
 They're matched on those, and an account on its own `email` and `phone`, so two people who both have them in their
 contacts have the same Person. When they make an account with an email or phone their stub has, the stub becomes their
 account and what they set replaces what was imported.
@@ -19,7 +19,7 @@ only by them when it's private.
 |---|---|---|
 | Organization | `id` (unique), `key` (unique), `name`, `createdAt` | Somewhere people work. `key` is its name without case, punctuation or a legal ending, so Acme, Inc. and ACME are one |
 
-A stub's PersonConfig has:
+A stub's contact details are on its Person:
 
 | Property | Meaning |
 |---|---|
@@ -62,46 +62,19 @@ month or a day (`2019`, `2019-03`, `2019-03-12`).
 ## Example
 ```cypher
 // Andrew's mother isn't on the Atlas. Lulu works with Andrew
-(mom:Person {id: "3f0a...", name: "Mom", createdAt: datetime()})-[:HAS_CONFIG]->(:PersonConfig {phones: ["+15551234567"]})
+(mom:Person:Profile {id: "3f0a...", name: "Mom", createdAt: datetime(), phones: ["+15551234567"]})
 (andrew)-[:HAS_CONTACT {source: "vcard"}]->(mom)
 (andrew)-[:FAMILY_OF {id: "8d2c...", by: andrew.id, since: "1993"}]->(mom)
 (andrew)-[:HAS_CONTACT {source: "linkedin", note: "met at the 2021 offsite"}]->(lulu)
 (andrew)-[:COLLEAGUE_OF {id: "c71e...", by: andrew.id, closeness: 3, since: "2021-03-12"}]->(lulu)
 
 // both work at Northwind, as Andrew says
-(northwind:Organization {key: "northwind analytics", name: "Northwind Analytics"})
+(northwind:Organization:Atlas {key: "northwind analytics", name: "Northwind Analytics"})
 (andrew)-[:WORKED_AT {id: "1b9f...", by: andrew.id, title: "Data Engineer", from: "2020-06"}]->(northwind)
 (lulu)-[:WORKED_AT {id: "a40d...", by: andrew.id, title: "Engineering Manager"}]->(northwind)
 ```
 
 ## Organizations as accounts
-An organization can hold an account on the data API (`documentation/architecture/data_api.md`), which it pays for per
-call. A person asks for one for an Organization, which is `pending` until an admin approves it as `verified` or declines
-it. The person who asked owns it, and its members are linked by `MEMBER_OF`, apart from where anyone says people worked.
-
-| Property on Organization | Meaning |
-|---|---|
-| `status` | `pending`, `verified` or `declined`, once someone has asked for an account. Missing for the rest |
-| `requestedAt`, `verifiedAt` | When it was asked for, and approved |
-| `stripeCustomerId`, `stripeSubscriptionItemId` | Who it is at Stripe, and the metered price it's billed on, once billing is set up |
-
-| Label | Key properties | What it is |
-|---|---|---|
-| OrganizationKey | `id` (unique), `hash` (unique, SHA-256 of the key), `name`, `prefix`, `createdAt`, `lastUsedAt` | A key the organization calls the data API with. The key itself is shown once |
-| Usage | `id` (unique, `<key id>@<hour>`), `hour` (the hour's start), `calls`, `reportedAt` (when it was sent to Stripe) | How many calls a key made in an hour, for billing (`documentation/architecture/metering.md`) |
-
-| Relationship | From → To | Properties | Meaning |
-|---|---|---|---|
-| MEMBER_OF | Person → Organization | `role` (`owner` or `member`), `since` | Someone who can act for the organization's account |
-| HAS_API_KEY | Organization → OrganizationKey | | One of its keys. Revoking a key deletes it, and its Usage stays with the organization |
-| USED | OrganizationKey → Usage | | The key's calls in an hour |
-| HAD_USAGE | Organization → Usage | | Every hour of the organization's calls, kept when a key is revoked |
-
-`OrganizationKey.id`, `OrganizationKey.hash` and `Usage.id` are unique, and `Usage.reportedAt` and `Organization.status` are indexed (migration
-`033_data_api.cypher`).
-
-```cypher
-(northwind)-[:HAS_API_KEY]->(k:OrganizationKey {name: "Analytics team", prefix: "atlas_co_8Rk2", createdAt: datetime()})
-(lulu)-[:MEMBER_OF {role: "owner", since: datetime()}]->(northwind {status: "verified"})
-(northwind)-[:HAD_USAGE]->(u:Usage {hour: datetime("2026-12-03T14:00:00Z"), calls: 347})<-[:USED]-(k)
-```
+An Organization can hold an account on the data API (`documentation/architecture/data_api.md`). The account, its keys
+and its calls are records of the data spoke, in DynamoDB, keyed by the Organization's `id`, so the Organization in the
+graph is the same whether or not it has one.

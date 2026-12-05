@@ -13,12 +13,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements,
-    auth::AuthUser,
-    credits::{refund, spend},
-    domains::{skills, topics},
     evidence::{self, About, Uploaded},
     helpers::jobs::queue,
+    operations::{auth::AuthUser, credits::{failed, spend, work}},
+    skills::{self, set_person_level as set_skill_level},
     state::AppState,
+    topics::{self, set_person_level as set_topic_level},
 };
 
 pub fn router() -> Router<AppState> {
@@ -48,7 +48,6 @@ fn bad_request(message: &str) -> (StatusCode, String) {
 }
 
 //the import as it's kept on the person
-#[derive(Deserialize)]
 struct Kept {
     key: Option<String>,
     file_name: Option<String>,
@@ -56,31 +55,27 @@ struct Kept {
     found: Option<String>, //json, once it's read
     reading: bool,
     asked: bool, //whether it was asked for since it was last read
-    charged: bool, //whether a credit was spent on the last ask, and not given back yet
 }
 
-//the import as it's kept on the person. A credit spent on one that couldn't be read goes back here, which covers a job
-//that never ran as well as one that failed
-async fn kept(graph: &Graph, person_id: &str) -> Result<Kept, (StatusCode, String)> {
-    let mut rows = graph.execute(query("
+//the import as it's kept on the person, with where its reading is from their account
+async fn kept(state: &AppState, person_id: &str) -> Result<Kept, (StatusCode, String)> {
+    let mut rows = state.graph.execute(query("
         MATCH (p:Person {id: $personId})
-        WITH p, p.resumeImportAskedAt AS asked,
-             coalesce(p.resumeImportAt, datetime({year: 1})) AS read,
-             coalesce(p.resumeImportFailedAt, datetime({year: 1})) AS failed
         RETURN p.resumeImportKey AS key, p.resumeImportFileName AS file_name, p.resumeImportSize AS size,
-               p.resumeImport AS found,
-               coalesce(asked > read AND asked > failed AND asked > datetime() - duration({minutes: $minutes}), false) AS reading,
-               coalesce(asked > read, false) AS asked,
-               coalesce(p.resumeImportCharged, false) AS charged
-    ").param("personId", person_id).param("minutes", READING_MINUTES)).await.map_err(internal)?;
-    let mut kept = rows.next().await.map_err(internal)?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, "That person doesn't exist.".to_string()))?
-        .to::<Kept>().map_err(internal)?;
-    if kept.charged && kept.asked && !kept.reading {
-        refund(graph, person_id, FEATURE).await.map_err(internal)?;
-        kept.charged = false;
-    }
-    Ok(kept)
+               p.resumeImport AS found, toString(p.resumeImportAt) AS read_at
+    ").param("personId", person_id)).await.map_err(internal)?;
+    let row = rows.next().await.map_err(internal)?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "That person doesn't exist.".to_string()))?;
+    let read_at: Option<String> = row.get("read_at").map_err(internal)?;
+    let work = work(state, person_id, FEATURE, read_at.as_deref().and_then(|at| at.parse().ok()), READING_MINUTES).await?;
+    Ok(Kept {
+        key: row.get("key").map_err(internal)?,
+        file_name: row.get("file_name").map_err(internal)?,
+        size: row.get("size").map_err(internal)?,
+        found: row.get("found").map_err(internal)?,
+        reading: work.writing,
+        asked: work.asked,
+    })
 }
 
 //a skill or topic the resume shows, with the person's level in it now
@@ -160,8 +155,8 @@ async fn shown(graph: &Graph, person_id: &str, found: Vec<Found>) -> Result<Vec<
     }).collect())
 }
 
-async fn import(graph: &Graph, person_id: &str) -> Result<Import, (StatusCode, String)> {
-    let kept = kept(graph, person_id).await?;
+async fn import(state: &AppState, person_id: &str) -> Result<Import, (StatusCode, String)> {
+    let kept = kept(state, person_id).await?;
     let status = if kept.reading {
         "reading"
     } else if kept.asked {
@@ -174,13 +169,13 @@ async fn import(graph: &Graph, person_id: &str) -> Result<Import, (StatusCode, S
     let (found, achievements, not_on_this_resume) = match (status, kept.found) {
         ("ready", Some(read)) => {
             let read: Read = serde_json::from_str(&read).map_err(internal)?;
-            let have = achievements::titles(graph, person_id, None).await.map_err(internal)?;
+            let have = achievements::titles(&state.graph, person_id, None).await.map_err(internal)?;
             let has = |title: &str| have.iter().any(|(_, t)| t.eq_ignore_ascii_case(title));
             let shown_achievements: Vec<ShownAchievement> = read.achievements.into_iter().enumerate().map(|(index, a)| ShownAchievement {
                 on_profile: has(&a.title), index, title: a.title, description: a.description, year: a.year, shows: a.shows,
             }).collect();
-            let found = shown(graph, person_id, read.found).await?;
-            let dropped = not_on_this_resume(graph, person_id, &found, &shown_achievements).await?;
+            let found = shown(&state.graph, person_id, read.found).await?;
+            let dropped = not_on_this_resume(&state.graph, person_id, &found, &shown_achievements).await?;
             (found, shown_achievements, dropped)
         }
         _ => (Vec::new(), Vec::new(), NotOnThisResume::default()),
@@ -213,7 +208,7 @@ async fn not_on_this_resume(graph: &Graph, person_id: &str, found: &[Shown], rea
 
 //the logged in user's import, and where it's at
 async fn get_import(State(state): State<AppState>, user: AuthUser) -> Result<Json<Import>, (StatusCode, String)> {
-    Ok(Json(import(&state.graph, &user.person_id).await?))
+    Ok(Json(import(&state, &user.person_id).await?))
 }
 
 #[derive(Deserialize)]
@@ -250,7 +245,7 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
         evidence::delete_files(&state, &[file.key]).await;
         return Err(bad_request("Your resume needs to be a PDF."));
     }
-    let current = kept(&state.graph, &user.person_id).await?;
+    let current = kept(&state, &user.person_id).await?;
     if current.reading {
         evidence::delete_files(&state, &[file.key]).await;
         return Err((StatusCode::CONFLICT, "I'm still reading your last resume. Give me a moment.".to_string()));
@@ -269,11 +264,9 @@ async fn read(State(state): State<AppState>, user: AuthUser, Json(req): Json<Rea
     }
     if let Err(e) = queue(&state, "resume_import", ImportJob { person_id: &user.person_id, key: &file.key }).await {
         tracing::error!("couldn't queue the resume import: {e}");
-        state.graph.run(query("MATCH (p:Person {id: $personId}) SET p.resumeImportFailedAt = datetime()").param("personId", user.person_id.as_str()))
-            .await.map_err(internal)?;
-        refund(&state.graph, &user.person_id, FEATURE).await.map_err(internal)?;
+        failed(&state, &user.person_id, FEATURE).await?;
     }
-    Ok(Json(import(&state.graph, &user.person_id).await?))
+    Ok(Json(import(&state, &user.person_id).await?))
 }
 
 //one of what the resume showed that the person is adding, at the level they chose
@@ -301,7 +294,7 @@ struct Confirmed {
 //places the person on what they chose of what the resume showed, at the levels they chose, making the skills and topics
 //we don't have yet, and keeps the resume as evidence about each. The import is done with after
 async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<ConfirmRequest>) -> Result<Json<Confirmed>, (StatusCode, String)> {
-    let kept = kept(&state.graph, &user.person_id).await?;
+    let kept = kept(&state, &user.person_id).await?;
     let (Some(found), Some(key), Some(file_name)) = (kept.found.filter(|_| !kept.reading && !kept.asked), kept.key, kept.file_name) else {
         return Err(bad_request("There's no resume read to confirm. Upload it again."));
     };
@@ -345,15 +338,15 @@ async fn confirm(State(state): State<AppState>, user: AuthUser, Json(req): Json<
         };
         let skill = f.kind == "skill";
         let placed = if skill {
-            skills::set_person_level(&state.graph, &user.person_id, &id, *rank, None).await
+            set_skill_level(&state.graph, &user.person_id, &id, *rank, None).await
         } else {
-            topics::set_person_level(&state.graph, &user.person_id, &id, *rank).await
+            set_topic_level(&state.graph, &user.person_id, &id, *rank).await
         };
         placed.map_err(internal)?;
         let about = About { label: if skill { "Skill" } else { "Topic" }, id: &id };
         evidence::attach_file(&state.graph, &user.person_id, about, &file, &file_name, SOURCE).await.map_err(internal)?;
         //a new one's levels are written now, so they can read where they are
-        let filled = if skill { skills::fill_stub(&state, &id).await } else { topics::fill_stub(&state, &id).await };
+        let filled = if skill { skills::atlas::fill_stub(&state, &id).await } else { topics::atlas::fill_stub(&state, &id).await };
         if let Err((_, e)) = filled {
             tracing::error!(id, "couldn't ask for a fill: {e}");
         }
@@ -416,17 +409,17 @@ async fn id(state: &AppState, f: &Found) -> Result<String, atlas_shared::BoxErro
 async fn done(state: &AppState, person_id: &str, key: &str) -> Result<(), (StatusCode, String)> {
     state.graph.run(query("
         MATCH (p:Person {id: $personId})
-        SET p.resumeImportCharged = false
-        REMOVE p.resumeImport, p.resumeImportAt, p.resumeImportKey, p.resumeImportFileName, p.resumeImportSize,
-               p.resumeImportAskedAt, p.resumeImportFailedAt
+        REMOVE p.resumeImport, p.resumeImportAt, p.resumeImportKey, p.resumeImportFileName, p.resumeImportSize
     ").param("personId", person_id)).await.map_err(internal)?;
+    atlas_shared::accounts::done(&state.db, person_id, FEATURE).await.map_err(internal)?;
+    atlas_shared::accounts::remove(&state.db, person_id, &["resumeImportAskedAt", "resumeImportFailedAt"]).await.map_err(internal)?;
     evidence::delete_files(state, &[key.to_string()]).await;
     Ok(())
 }
 
 //throws away what the resume showed, without adding any of it
 async fn discard(State(state): State<AppState>, user: AuthUser) -> Result<StatusCode, (StatusCode, String)> {
-    let kept = kept(&state.graph, &user.person_id).await?;
+    let kept = kept(&state, &user.person_id).await?;
     if kept.reading {
         return Err((StatusCode::CONFLICT, "I'm still reading your resume. Give me a moment.".to_string()));
     }

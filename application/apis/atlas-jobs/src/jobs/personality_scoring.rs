@@ -10,7 +10,7 @@ use crate::{bedrock::{BoxError, invoke}, jobs::personality_contest};
 //everything needed to score a person, sent whole by the api
 #[derive(Deserialize)]
 pub struct ScoringJob {
-    id: String, //the JobRunning node's id
+    id: String, //the job's id, which marks it running on the person's account
     person_id: String,
     request_id: Option<String>, //the api request that sent it, to find its logs. Missing on jobs sent before it was
     answers: Vec<ScoredAnswer>, //every answer in the scenarios they've finished, ordered by scenario, then question
@@ -236,7 +236,7 @@ The weight depends mostly on the kind of answer. These are maximums: go lower wh
 
 //records the evidence in every answer, in one call, so the model reads across all of them at once, then scores every
 //trait from all the person's evidence. Their report is written only when they ask for it (personality_report.rs). Then
-//removes the job's JobRunning node whether or not that worked
+//marks the job stopped on the person's account whether or not that worked
 pub async fn run(graph: &Graph, job: ScoringJob) {
     let span = tracing::info_span!("scoring", job_id = job.id, person_id = job.person_id, request_id = job.request_id);
     async {
@@ -245,7 +245,7 @@ pub async fn run(graph: &Graph, job: ScoringJob) {
         let scored: Result<(), BoxError> = async {
             let client = aws_sdk_bedrockruntime::Client::new(&aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await);
             let model = env::var("BEDROCK_MODEL_ID")?;
-            let traits = score_answers(graph, &client, &model, &job.answers).await?;
+            let traits = score_answers(&client, &model, &job.answers).await?;
             save_evidence(graph, &job.answers, traits).await?;
             save_traits(graph, &job.person_id).await?;
             Ok(())
@@ -253,8 +253,7 @@ pub async fn run(graph: &Graph, job: ScoringJob) {
         if let Err(e) = &scored {
             tracing::error!("personality scoring failed: {e}");
         }
-        let finish = query("MATCH (j:JobRunning) WHERE j.id = $id DETACH DELETE j").param("id", job.id.as_str());
-        if let Err(e) = graph.run(finish).await {
+        if let Err(e) = atlas_shared::accounts::finish_job(crate::db(), &job.person_id, "personalityScoring", &job.id).await {
             tracing::error!("couldn't clear the scoring job: {e}");
         }
         tracing::info!(ok = scored.is_ok(), latency_ms = started.elapsed().as_millis() as u64, "finished");
@@ -273,13 +272,12 @@ pub fn answer_json(index: usize, a: &ScoredAnswer) -> Result<serde_json::Value, 
 //one bedrock call over the answers, returning the evidence it found for each trait. Every scenario's answers come to
 //about 30k tokens of evidence, so it has room for twice that
 async fn score_answers(
-    graph: &Graph,
     client: &aws_sdk_bedrockruntime::Client,
     model: &str,
     answers: &[ScoredAnswer],
 ) -> Result<Vec<LlmTrait>, BoxError> {
     let answer_list = answers.iter().enumerate().map(|(index, a)| answer_json(index, a)).collect::<Result<Vec<_>, _>>()?;
-    let input = invoke(graph, client, model, json!({
+    let input = invoke(client, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 64000,
         "temperature": 0,

@@ -9,7 +9,7 @@ business.atlas-of-us.com. For the graph itself, read `../data_model/occupations/
 | Piece | Where | What it does |
 |---|---|---|
 | Business site | `application/ui/atlas-business-ui/` | Searching for occupations, the ones closest to you, and an occupation's page |
-| API | `application/apis/atlas-api/src/domains/occupations/` | Search, the closest list, and one occupation with how far the person is from it |
+| API | `application/apis/atlas-api/src/occupations/` | Search and one occupation with how far the person is from it, and the closest list |
 | Seed | `application/database/onet_import/`, `onet_occupations_seed.cypher` | The occupations and what each takes, generated from O\*NET |
 | Resolver | `application/apis/atlas-shared/src/occupations/` | Decides whether an occupation someone asks for is one we have |
 | Jobs | `application/apis/atlas-jobs/src/events/occupation_created/` | Work out what an added occupation takes, a job per module |

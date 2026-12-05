@@ -21,7 +21,7 @@ export function Feedback({ buttonStyle }: { buttonStyle: CSSProperties }) {
     setSending(true);
     setError(undefined);
     try {
-      await request('POST', '/feedback', { description, url: window.location.href });
+      await request('POST', '/operations/feedback', { description, url: window.location.href });
       setDescription('');
       setSent(true);
     } catch (e) {

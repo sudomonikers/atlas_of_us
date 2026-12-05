@@ -56,7 +56,7 @@ export interface PlacedAbility {
 }
 
 //someone's profile at /u/{username}. Private ones 404 for everyone but the owner
-export const getProfile = (username: string) => request<Profile>('GET', `/profiles/${encodeURIComponent(username)}`);
+export const getProfile = (username: string) => request<Profile>('GET', `/profile/people/${encodeURIComponent(username)}`);
 
 //the four parts of the Atlas a profile shows, by the key the overall summary writes about each under
 export type Part = 'personality' | 'abilities' | 'topics' | 'skills';
@@ -72,10 +72,10 @@ export interface OverallSummary {
 }
 
 //the logged in user's overall summary, and where it's at
-export const getOverallSummary = () => request<WriteUpState<OverallSummary>>('GET', '/overall/summary');
+export const getOverallSummary = () => request<WriteUpState<OverallSummary>>('GET', '/profile/overall/summary');
 
 //asks for the logged in user's overall summary to be written, from everything they've been mapped on so far
-export const askForOverallSummary = () => request<WriteUpState<OverallSummary>>('POST', '/overall/summary');
+export const askForOverallSummary = () => request<WriteUpState<OverallSummary>>('POST', '/profile/overall/summary');
 
 //a thing someone is linked to, on the graph of everything they're linked to
 export interface GraphNode {
@@ -100,4 +100,4 @@ export interface PersonGraph {
 }
 
 //the graph of everything someone is linked to. Private profiles 404 for everyone but the owner
-export const getGraph = (username: string) => request<PersonGraph>('GET', `/profiles/${encodeURIComponent(username)}/graph`);
+export const getGraph = (username: string) => request<PersonGraph>('GET', `/profile/people/${encodeURIComponent(username)}/graph`);

@@ -52,7 +52,7 @@ async function playScene(page: Page, name: string, mine: Record<string, Answer>,
         if (s.choice) await page.getByRole('button', { name: s.choice, exact: true }).click();
         await page.locator('textarea').fill(s.answer!);
         const [saved] = await Promise.all([
-          page.waitForResponse((r) => r.url().endsWith('/api/personality/answers') && r.request().method() === 'PUT', { timeout: STEP_MS }),
+          page.waitForResponse((r) => r.url().endsWith('/api/profile/personality/answers') && r.request().method() === 'PUT', { timeout: STEP_MS }),
           page.getByRole('button', { name: 'Continue ▶' }).click(),
         ]);
         if (!saved.ok()) throw new Error(`saving the answer: ${saved.status()} ${await saved.text()}`);
@@ -69,7 +69,7 @@ async function playScene(page: Page, name: string, mine: Record<string, Answer>,
 const scoringDone = async (token: string) => {
   const started = Date.now();
   do await sleep(3000);
-  while ((await call<{ running: boolean }>('GET', '/personality/scoring', undefined, token)).running && Date.now() - started < SCORING_MS);
+  while ((await call<{ running: boolean }>('GET', '/profile/personality/scoring', undefined, token)).running && Date.now() - started < SCORING_MS);
 };
 
 for (const [file, persona] of Object.entries(personas)) {
@@ -79,10 +79,10 @@ for (const [file, persona] of Object.entries(personas)) {
   test(file, async ({ page }, testInfo) => {
     const token = await login(persona); //makes sure the account exists. The browser logs in through the form
     //start from nothing, so the run scores at the same points a new player's would. The ui has no button for this
-    await call('DELETE', '/personality/answers', undefined, token);
+    await call('DELETE', '/profile/personality/answers', undefined, token);
     //the story that opens Personality has played, so the page opens on the chapters, and the note on getting the most
     //out of a scene shows before the first one, as it does for a new player
-    await call('PATCH', '/auth/config', { personality_intro_seen: true, scene_start_note_hidden: false }, token);
+    await call('PATCH', '/operations/settings', { personality_intro_seen: true, scene_start_note_hidden: false }, token);
 
     await test.step('log in', async () => {
       await page.goto('/login');
@@ -102,7 +102,7 @@ for (const [file, persona] of Object.entries(personas)) {
       await page.getByRole('button', { name: 'Score my answers ▶' }).click({ timeout: STEP_MS });
       await scoringDone(token);
     });
-    const profile = await call<{ personality: { traits: { name: string; value?: number; confidence?: number }[] } }>('GET', `/profiles/${persona.account.username}`, undefined, token);
+    const profile = await call<{ personality: { traits: { name: string; value?: number; confidence?: number }[] } }>('GET', `/profile/people/${persona.account.username}`, undefined, token);
     const scores = Object.fromEntries(profile.personality.traits.map((t) => [t.name, { value: t.value, confidence: t.confidence }]));
     await testInfo.attach('scores', { body: JSON.stringify(scores), contentType: 'application/json' });
   });

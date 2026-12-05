@@ -201,7 +201,7 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
     }
 
     let references = references(graph, skill_id).await?;
-    let generated = generate(graph, bedrock, model, &skill, &abilities, &references).await?;
+    let generated = generate(bedrock, model, &skill, &abilities, &references).await?;
     //only an occupation it was shown can be named
     let occupation = generated.occupation.filter(|soc| references.iter().any(|r| &r.onet_soc == soc));
     let requirements = keep(generated.requirements, &abilities);
@@ -232,7 +232,7 @@ async fn references(graph: &Graph, skill_id: &str) -> Result<Vec<Reference>, Box
 }
 
 //one bedrock call that names the abilities each level takes
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill, abilities: &[Ability], references: &[Reference]) -> Result<LlmRequirements, BoxError> {
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill, abilities: &[Ability], references: &[Reference]) -> Result<LlmRequirements, BoxError> {
     let abilities = abilities.iter()
         .map(|a| {
             let anchors: Vec<String> = a.examples.iter().zip(&a.anchor_levels).map(|(e, l)| format!("{:.0} {e}", l * 7.0)).collect();
@@ -240,7 +240,7 @@ async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 8000,
         "system": [{"type": "text", "text": REQUIREMENTS_PROMPT.replace("{abilities}", &abilities), "cache_control": {"type": "ephemeral"}}],

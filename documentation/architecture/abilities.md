@@ -11,7 +11,7 @@ the graph itself, read `../data_model/abilities/abilities.md`.
 | Pose models | `application/ui/atlas-of-us-ui/public/pose/` | MediaPipe's pose and hand landmarkers, which find where someone's body or hands are in each camera frame, in the browser |
 | Speech model | `application/ui/atlas-of-us-ui/public/speech/` | TensorFlow's speech commands model, which hears short words such as up, down, left and right, in the browser, for answering the far eye chart out loud |
 | 3D body | `application/ui/atlas-of-us-ui/public/anatomy/` | The models of the body, one file per layer, and which part each mesh is, served with the site |
-| API | `application/apis/atlas-api/src/domains/abilities/` | Readings, their percentiles, and who a person is compared with; where a person stands on each ability; the anatomy; impairments; conditions, and adding ones from Mondo and HPO |
+| API | `application/apis/atlas-api/src/abilities/` | The anatomy, conditions, and adding ones from Mondo and HPO (`atlas/`); the measurements, their norms and percentiles (`measurements/`); a person's readings, where they stand on each ability, impairments and their conditions (`profile/`) |
 | Skill requirements | `application/apis/atlas-jobs/src/events/skill_filled/abilities.rs` | Links a filled skill's levels to the abilities they take |
 | Condition links | `application/apis/atlas-jobs/src/events/condition_added/abilities.rs` | Links a condition a person added to the body functions and parts it affects |
 | Summary | `application/apis/atlas-jobs/src/jobs/abilities_summary.rs` | Writes Atlas's summary of everything a person has added |

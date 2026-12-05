@@ -1,11 +1,16 @@
-"""Production's graph, copied to the local Neo4j over Cypher. compose.yaml runs it in two ways:
+"""Production's data, copied to the local stack: its graph over Cypher, and its operational records in DynamoDB.
+compose.yaml runs it in three ways:
 
     export   reads every node, relationship, constraint and index from Aura (NEO4J_URI, NEO4J_USER and NEO4J_PASSWORD from
-             apis/atlas-api/.env.prod) in read sessions, and writes them to atlas-export/ in this folder
+             apis/atlas-api/.env.prod) in read sessions, and every item of each table in infrastructure/dynamodb_tables.json
+             from production's DynamoDB, and writes them to atlas-export/ in this folder
     import   replaces everything in the local Neo4j with atlas-export/, once for each export
+    tables   makes each table in DynamoDB Local that isn't there yet, and replaces their items with atlas-export/'s,
+             once for each export
 
-An export is a folder of nodes.jsonl.gz, relationships.jsonl.gz and schema.json, and export.json, written last, says when
-it was made. Property values keep their types: dates and datetimes are tagged, and the rest are plain JSON.
+An export is a folder of nodes.jsonl.gz, relationships.jsonl.gz, schema.json and tables/<table>.jsonl.gz, and
+export.json, written last, says when it was made. Property values keep their types: dates and datetimes are tagged, and
+the rest are plain JSON. Items are kept as DynamoDB writes them.
 """
 import gzip
 import json
@@ -21,7 +26,22 @@ from neo4j.time import Date, DateTime
 HERE = "/local"
 EXPORT = f"{HERE}/atlas-export"
 LOADED = "/data/atlas-export.loaded"  # in the Neo4j data volume, the export.json last imported
+TABLES_LOADED = "/data/atlas-export-tables.loaded"  # in the DynamoDB data volume, the export.json whose tables last loaded
+TABLES = "/tables.json"  # infrastructure/dynamodb_tables.json
 BATCH = 1000
+
+
+def dynamodb(local):
+    import boto3
+    if local:
+        return boto3.client("dynamodb", endpoint_url="http://localhost:8000", region_name="us-east-1",
+                            aws_access_key_id="local", aws_secret_access_key="local")
+    return boto3.client("dynamodb", region_name=os.environ.get("AWS_REGION", "us-east-1"))
+
+
+def table_definitions():
+    with open(TABLES) as f:
+        return json.load(f)
 
 
 def encode(value):
@@ -92,6 +112,22 @@ def export():
         with open(f"{partial}/schema.json", "w") as out:
             json.dump(session.execute_read(schema), out, indent=1)
     driver.close()
+
+    db = dynamodb(local=False)
+    os.makedirs(f"{partial}/tables")
+    existing = set(db.get_paginator("list_tables").paginate().build_full_result()["TableNames"])
+    for table in table_definitions():
+        if table not in existing:
+            print(f"production has no {table} yet", flush=True)
+            continue
+        n = 0
+        with gzip.open(f"{partial}/tables/{table}.jsonl.gz", "wt") as out:
+            for page in db.get_paginator("scan").paginate(TableName=table):
+                for item in page["Items"]:
+                    out.write(json.dumps(item) + "\n")
+                    n += 1
+        counts[table] = n
+        print(f"{n} items in {table}", flush=True)
 
     with open(f"{partial}/export.json", "w") as out:
         json.dump({"exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **counts}, out)
@@ -179,5 +215,70 @@ def import_():
     print(f"imported the export from {json.loads(stamp)['exportedAt']}")
 
 
+def tables():
+    import botocore.exceptions
+    db = dynamodb(local=True)
+    for attempt in range(60):  # DynamoDB Local takes a moment to start
+        try:
+            existing = set(db.list_tables()["TableNames"])
+            break
+        except botocore.exceptions.EndpointConnectionError:
+            time.sleep(1)
+    else:
+        raise SystemExit("DynamoDB Local didn't start")
+
+    for table, d in table_definitions().items():
+        if table in existing:
+            continue
+        indexes = d.get("indexes", {})
+        attributes = {a: t for a, t in d["key"] + [k for keys in indexes.values() for k in keys]}
+        schema = lambda keys: [{"AttributeName": a, "KeyType": kind} for (a, _), kind in zip(keys, ["HASH", "RANGE"])]
+        create = {
+            "TableName": table,
+            "BillingMode": "PAY_PER_REQUEST",
+            "KeySchema": schema(d["key"]),
+            "AttributeDefinitions": [{"AttributeName": a, "AttributeType": t} for a, t in attributes.items()],
+        }
+        if indexes:
+            create["GlobalSecondaryIndexes"] = [
+                {"IndexName": i, "KeySchema": schema(keys), "Projection": {"ProjectionType": "ALL"}} for i, keys in indexes.items()]
+        db.create_table(**create)
+        if "ttl" in d:
+            db.update_time_to_live(TableName=table, TimeToLiveSpecification={"Enabled": True, "AttributeName": d["ttl"]})
+        print(f"made {table}", flush=True)
+
+    try:
+        with open(f"{EXPORT}/export.json") as f:
+            stamp = f.read()
+    except FileNotFoundError:
+        return
+    if not os.path.isdir(f"{EXPORT}/tables"):
+        return
+    try:
+        with open(TABLES_LOADED) as f:
+            if f.read() == stamp:
+                return
+    except FileNotFoundError:
+        pass
+    for table, d in table_definitions().items():
+        keys = [a for a, _ in d["key"]]
+        for page in db.get_paginator("scan").paginate(TableName=table, ProjectionExpression=", ".join(f"#{i}" for i in range(len(keys))),
+                                                     ExpressionAttributeNames={f"#{i}": k for i, k in enumerate(keys)}):
+            for item in page["Items"]:
+                db.delete_item(TableName=table, Key=item)
+        path = f"{EXPORT}/tables/{table}.jsonl.gz"
+        if not os.path.exists(path):
+            continue
+        n = 0
+        with gzip.open(path, "rt") as f:
+            for line in f:
+                db.put_item(TableName=table, Item=json.loads(line))
+                n += 1
+        print(f"{n} items in {table}", flush=True)
+    with open(TABLES_LOADED, "w") as f:
+        f.write(stamp)
+    print(f"loaded the tables of the export from {json.loads(stamp)['exportedAt']}")
+
+
 if __name__ == "__main__":
-    {"export": export, "import": import_}[sys.argv[1]]()
+    {"export": export, "import": import_, "tables": tables}[sys.argv[1]]()

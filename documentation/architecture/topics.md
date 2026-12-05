@@ -18,7 +18,7 @@ the Skills module (`skills.md`), and this page covers where it differs. For the 
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/topics/` | Collections, My Knowledge, Explore with the board of every topic, the topic and Idea pages |
-| API | `application/apis/atlas-api/src/domains/topics/` | Search, the gates, reading topics and Ideas, asking for a fill, placing yourself and your evidence, testing a topic with its questions, and collections of topics |
+| API | `application/apis/atlas-api/src/topics/` | Search, the gates, reading topics and Ideas, asking for a fill, placing yourself and your evidence, testing a topic with its questions, and collections of topics |
 | Topic resolver | `application/apis/atlas-shared/src/topics/` | Decides whether a topic is new and where it sits. Shared by the API and the jobs |
 | Jobs | `application/apis/atlas-jobs/` | Fill a topic's levels and Ideas, resolve Ideas, link skill levels to the topics they need |
 | Evidence | `application/apis/atlas-api/src/evidence/` | Notes and files a person gives about a topic or a skill, shared by every module |

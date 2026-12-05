@@ -97,11 +97,11 @@ function problems(p: Abilities, known: Known) {
 //what the api has, read as a persona
 async function knownTo(token: string): Promise<Known> {
   const [{ measurements }, { characteristics }, { functions }, anatomy, { conditions }] = await Promise.all([
-    call<{ measurements: Measurement[] }>('GET', '/abilities/measurements', undefined, token),
-    call<{ characteristics: Known['characteristics'] }>('GET', '/abilities/me', undefined, token),
-    call<{ functions: { name: string }[] }>('GET', '/abilities/impairments', undefined, token),
-    call<{ name: string }[]>('GET', '/abilities/anatomy', undefined, token),
-    call<{ conditions: { name: string }[] }>('GET', '/abilities/conditions', undefined, token),
+    call<{ measurements: Measurement[] }>('GET', '/instrument/measurements', undefined, token),
+    call<{ characteristics: Known['characteristics'] }>('GET', '/profile/abilities/me', undefined, token),
+    call<{ functions: { name: string }[] }>('GET', '/profile/abilities/impairments', undefined, token),
+    call<{ name: string }[]>('GET', '/atlas/abilities/anatomy', undefined, token),
+    call<{ conditions: { name: string }[] }>('GET', '/atlas/abilities/conditions', undefined, token),
   ]);
   const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return {

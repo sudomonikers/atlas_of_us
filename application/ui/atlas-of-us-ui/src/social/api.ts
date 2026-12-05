@@ -95,14 +95,14 @@ export interface Work {
   to: string | null;
 }
 
-export const getNetwork = () => request<Network>('GET', '/social');
-export const addPerson = (card: Card) => request<Network & { id: string }>('POST', '/social/people', card); //with who was added
-export const editPerson = (id: string, card: Card) => request<Network>('PATCH', `/social/people/${encodeURIComponent(id)}`, card);
-export const removePerson = (id: string) => request<Network>('DELETE', `/social/people/${encodeURIComponent(id)}`);
-export const setRelationship = (link: Link) => request<Network>('POST', '/social/relationships', link);
-export const removeRelationship = (id: string) => request<Network>('DELETE', `/social/relationships/${encodeURIComponent(id)}`);
-export const setJob = (work: Work) => request<Network>('POST', '/social/jobs', work);
-export const removeJob = (id: string) => request<Network>('DELETE', `/social/jobs/${encodeURIComponent(id)}`);
+export const getNetwork = () => request<Network>('GET', '/profile/social');
+export const addPerson = (card: Card) => request<Network & { id: string }>('POST', '/profile/social/people', card); //with who was added
+export const editPerson = (id: string, card: Card) => request<Network>('PATCH', `/profile/social/people/${encodeURIComponent(id)}`, card);
+export const removePerson = (id: string) => request<Network>('DELETE', `/profile/social/people/${encodeURIComponent(id)}`);
+export const setRelationship = (link: Link) => request<Network>('POST', '/profile/social/relationships', link);
+export const removeRelationship = (id: string) => request<Network>('DELETE', `/profile/social/relationships/${encodeURIComponent(id)}`);
+export const setJob = (work: Work) => request<Network>('POST', '/profile/social/jobs', work);
+export const removeJob = (id: string) => request<Network>('DELETE', `/profile/social/jobs/${encodeURIComponent(id)}`);
 
 //importing: the export goes straight to the evidence bucket, Atlas reads it, and you change and confirm who
 //it found
@@ -174,16 +174,16 @@ const contentType = (file: File) => {
   throw new Error('Upload a LinkedIn export (.zip or .csv), a vCard file (.vcf) or a Google Contacts .csv.');
 };
 
-export const getImport = () => request<Import>('GET', '/social/import');
+export const getImport = () => request<Import>('GET', '/profile/social/import');
 
 export const importContacts = async (file: File): Promise<Import> => {
   const type = contentType(file);
-  const { upload_id, url } = await request<{ upload_id: string; url: string }>('POST', '/social/import/uploads', { size: file.size, content_type: type });
+  const { upload_id, url } = await request<{ upload_id: string; url: string }>('POST', '/profile/social/import/uploads', { size: file.size, content_type: type });
   const sent = await fetch(url, { method: 'PUT', headers: { 'Content-Type': type }, body: file }).catch(() => undefined);
   if (!sent?.ok) throw new Error("I couldn't send your export. Try again?");
-  return request<Import>('POST', '/social/import/read', { upload_id, file_name: file.name });
+  return request<Import>('POST', '/profile/social/import/read', { upload_id, file_name: file.name });
 };
 
-export const confirmImport = (chosen: Chosen[], positions: boolean) => request<Imported>('POST', '/social/import/confirm', { chosen, positions });
+export const confirmImport = (chosen: Chosen[], positions: boolean) => request<Imported>('POST', '/profile/social/import/confirm', { chosen, positions });
 
-export const discardImport = () => request<void>('DELETE', '/social/import');
+export const discardImport = () => request<void>('DELETE', '/profile/social/import');

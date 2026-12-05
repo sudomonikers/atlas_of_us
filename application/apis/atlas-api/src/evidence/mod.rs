@@ -13,7 +13,7 @@ use axum::{
 use neo4rs::{Graph, query};
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::AuthUser, state::AppState};
+use crate::{operations::auth::AuthUser, state::AppState};
 
 //how much evidence a person can give about one node, and how big each piece can be
 const MAX_EVIDENCE: i64 = 5;
@@ -153,7 +153,7 @@ pub async fn add_note(state: &AppState, person_id: &str, about: About<'_>, req: 
     let label = about.label;
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}}), (a:{label} {{id: $about}})
-        CREATE (p)-[:GAVE_EVIDENCE]->(e:Evidence {{id: randomUUID(), kind: 'note', text: $text, createdAt: datetime()}})-[:ABOUT]->(a)
+        CREATE (p)-[:GAVE_EVIDENCE]->(e:Evidence:Profile {{id: randomUUID(), kind: 'note', text: $text, createdAt: datetime()}})-[:ABOUT]->(a)
         RETURN {EVIDENCE} AS evidence
     ")).param("personId", person_id).param("about", about.id).param("text", text)).await.map_err(internal)?;
     let row = rows.next().await.map_err(internal)?.ok_or_else(not_found)?;
@@ -255,7 +255,7 @@ pub async fn add_file(state: &AppState, person_id: &str, about: About<'_>, req: 
     let mut rows = state.graph.execute(query(&format!("
         MATCH (p:Person {{id: $personId}}), (a:{label} {{id: $about}})
         MERGE (p)-[:GAVE_EVIDENCE]->(e:Evidence {{id: $evidenceId}})
-        ON CREATE SET e.kind = 'file', e.fileName = $fileName, e.contentType = $contentType, e.size = $size, e.key = $key,
+        ON CREATE SET e:Profile, e.kind = 'file', e.fileName = $fileName, e.contentType = $contentType, e.size = $size, e.key = $key,
                       e.createdAt = datetime()
         MERGE (e)-[:ABOUT]->(a)
         RETURN {EVIDENCE} AS evidence
@@ -389,7 +389,7 @@ pub async fn attach_file(graph: &Graph, person_id: &str, about: About<'_>, file:
         MATCH (p:Person {{id: $personId}}), (a:{label} {{id: $about}})
         WHERE COUNT {{ (p)-[:GAVE_EVIDENCE]->(:Evidence)-[:ABOUT]->(a) }} < $max
           AND NOT EXISTS {{ (p)-[:GAVE_EVIDENCE]->(:Evidence {{key: $key}})-[:ABOUT]->(a) }}
-        CREATE (p)-[:GAVE_EVIDENCE]->(e:Evidence {{id: randomUUID(), kind: 'file', fileName: $fileName, contentType: $contentType,
+        CREATE (p)-[:GAVE_EVIDENCE]->(e:Evidence:Profile {{id: randomUUID(), kind: 'file', fileName: $fileName, contentType: $contentType,
                                                   size: $size, key: $key, source: $source, createdAt: datetime()}})-[:ABOUT]->(a)
         RETURN e.id AS id
     "))

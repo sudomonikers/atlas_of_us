@@ -245,7 +245,7 @@ UNWIND [
     )).collect();
     let _ = write!(out, "{}\n] AS m
 MERGE (n:Measurement {{name: m.name}})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Instrument, n.id = randomUUID()
 SET n.unit = m.unit,
     n.better = m.better,
     n.group = m.group,
@@ -293,7 +293,7 @@ UNWIND [
     )).collect();
     let _ = write!(out, "{}\n] AS norm
 MATCH (m:Measurement {{name: norm.measurement}})
-CREATE (m)-[:HAS_NORM]->(:MeasurementNorm {{
+CREATE (m)-[:HAS_NORM]->(:MeasurementNorm:Instrument {{
   sex: norm.sex, ageFrom: norm.ageFrom, ageTo: norm.ageTo,
   percentiles: norm.percentiles, values: norm.values
 }});

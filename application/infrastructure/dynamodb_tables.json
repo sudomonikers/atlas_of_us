@@ -1,0 +1,62 @@
+{
+  "atlas-accounts": {
+    "owner": "hub",
+    "about": "Each Person's account: Cognito sub, admin, credits, subscription, settings, paid writes and running jobs",
+    "key": [["personId", "S"]],
+    "indexes": { "bySub": [["cognitoSub", "S"]] }
+  },
+  "atlas-phone-codes": {
+    "owner": "hub",
+    "about": "The one-time code last texted to each phone",
+    "key": [["phone", "S"]],
+    "ttl": "ttl"
+  },
+  "atlas-checkouts": {
+    "owner": "hub",
+    "about": "Each Stripe checkout a person starts, indexed by person while it's open",
+    "key": [["id", "S"]],
+    "indexes": { "open": [["openFor", "S"]] }
+  },
+  "atlas-api-keys": {
+    "owner": "hub",
+    "about": "The keys people make for their own agents",
+    "key": [["hash", "S"]],
+    "indexes": { "byPerson": [["personId", "S"], ["createdAt", "S"]] }
+  },
+  "atlas-flags": {
+    "owner": "hub",
+    "about": "Switches the whole Atlas reads, such as the Bedrock budget cutoff",
+    "key": [["name", "S"]]
+  },
+  "atlas-feedback": {
+    "owner": "hub",
+    "about": "What people tell us about the app",
+    "key": [["id", "S"]]
+  },
+  "atlas-email-replies": {
+    "owner": "hub",
+    "about": "Replies an admin sent to an email",
+    "key": [["emailId", "S"], ["sentAt", "S"]]
+  },
+  "atlas-organization-accounts": {
+    "owner": "data",
+    "about": "Each organization's account on the data API",
+    "key": [["organizationId", "S"]],
+    "indexes": {
+      "byOwner": [["ownerId", "S"], ["requestedAt", "S"]],
+      "byStatus": [["status", "S"], ["requestedAt", "S"]]
+    }
+  },
+  "atlas-organization-keys": {
+    "owner": "data",
+    "about": "Organizations' keys to the data API",
+    "key": [["hash", "S"]],
+    "indexes": { "byOrganization": [["organizationId", "S"], ["createdAt", "S"]] }
+  },
+  "atlas-usage": {
+    "owner": "data",
+    "about": "Each organization's calls to the data API, an hour at a time, indexed while unreported",
+    "key": [["organizationId", "S"], ["hour", "S"]],
+    "indexes": { "unreported": [["unreported", "S"], ["hour", "S"]] }
+  }
+}

@@ -134,18 +134,18 @@ pub async fn resolve(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, na
 pub async fn create_stub(graph: &Graph, bus: &Option<Bus>, name: &str, description: &str, vector: Vec<f64>, broader: &[String], narrower: &[String]) -> Result<String, BoxError> {
     let mut rows = graph.execute(query("
         MERGE (t:Topic {name: $name})
-        ON CREATE SET t.id = randomUUID(), t.description = $description, t.aliases = [], t.vector = $vector,
+        ON CREATE SET t:Atlas, t.id = randomUUID(), t.description = $description, t.aliases = [], t.vector = $vector,
                       t.status = 'stub', t.createdDate = datetime(), t.justCreated = true
         WITH t, t.justCreated IS NOT NULL AS created
         REMOVE t.justCreated
         WITH t, created
         FOREACH (_ IN CASE WHEN created THEN [1] ELSE [] END |
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Remember {name: $name + ' Remember', rank: 1})
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Understand {name: $name + ' Understand', rank: 2})
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Apply {name: $name + ' Apply', rank: 3})
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Analyze {name: $name + ' Analyze', rank: 4})
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Evaluate {name: $name + ' Evaluate', rank: 5})
-            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Create {name: $name + ' Create', rank: 6})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Remember:Atlas {name: $name + ' Remember', rank: 1})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Understand:Atlas {name: $name + ' Understand', rank: 2})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Apply:Atlas {name: $name + ' Apply', rank: 3})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Analyze:Atlas {name: $name + ' Analyze', rank: 4})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Evaluate:Atlas {name: $name + ' Evaluate', rank: 5})
+            CREATE (t)-[:HAS_LEVEL]->(:BloomLevel:Create:Atlas {name: $name + ' Create', rank: 6})
         )
         WITH t, created
         CALL (t, created) {

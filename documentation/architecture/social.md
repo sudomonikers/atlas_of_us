@@ -10,16 +10,16 @@ links between them: how they know each person, and how their people know each ot
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/social/` | The Your People page at `/people`: the map, the list, a person's card and links, and the import |
-| API | `application/apis/atlas-api/src/social/` | Reading their people, adding, changing and removing people, links and jobs (`mod.rs`), and the import (`import.rs`) |
+| API | `application/apis/atlas-api/src/social/` | Reading their people, adding, changing and removing people, links and jobs (`people.rs`), and the import (`import.rs`) |
 | Job | `application/apis/atlas-jobs/src/jobs/social_import.rs` | Reads an export for the people in it, the names they're saved under, and how they likely know each |
 | Shared | `application/apis/atlas-shared/src/social.rs` | The kinds of link, what the job finds, and how emails, phones, profiles and organizations are matched |
-| Signup | `application/apis/atlas-api/src/auth/mod.rs` | A new account claims the stub already in other people's people at its email or phone |
+| Signup | `application/apis/atlas-api/src/operations/auth/mod.rs` | A new account claims the stub already in other people's people at its email or phone |
 | Storage | The evidence bucket (`infrastructure/evidence.tf`) | The export, until it's confirmed or discarded |
 
 ## One Person each
 Everyone is a Person, matched on the emails, phones and LinkedIn profile they're reached at. An account is reached at
 its own email and phone. Someone without an account is a stub, which holds what was imported or added about them: a
-name, and the emails, phones and profile on its PersonConfig. Adding someone at an email, phone or profile that already
+name, and the emails, phones and profile on its Person. Adding someone at an email, phone or profile that already
 reaches a Person adds that Person, so when two people both know someone, they know the same Person, and share the stub.
 When they make an account with an email or phone their stub has, the stub becomes their account: what they set
 replaces what was imported, and everyone who had them in their people now has them.

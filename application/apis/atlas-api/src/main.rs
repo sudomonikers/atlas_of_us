@@ -1,18 +1,28 @@
-mod state;
-mod helpers;
+//the hub's API (documentation/architecture/ADRs/hub_and_spokes.md)
 
-mod domains;
-mod auth;
-mod evidence;
-mod feedback;
-mod admin;
-mod profile;
-mod credits;
+//the domains, each a sub-graph of the Atlas with its own rules
+mod abilities;
 mod achievements;
-mod resume;
+mod occupations;
+mod personality;
+mod skills;
 mod social;
-mod mcp;
-mod organizations;
+mod topics;
+
+//built on several domains: the profile a person shares, importing a resume, and the evidence they give
+mod evidence;
+mod people;
+mod resume;
+
+//the ways in: the HTTP routes by part, and the MCP server for people's agents
+mod api;
+
+//running the Atlas: signing in, settings, keys, credits, feedback and admin
+mod operations;
+
+//plumbing
+mod helpers;
+mod state;
 
 use axum::{
     Json, Router,
@@ -31,7 +41,6 @@ use tower_http::{
 use tracing::Span;
 
 use atlas_shared::{bedrock, events};
-use domains::{abilities, occupations, personality, skills, topics};
 use state::AppState;
 
 #[tokio::main]
@@ -66,23 +75,27 @@ async fn main() {
 
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().unwrap();
 
-    //credits are bought through stripe, which has what's for sale (credits/stripe.rs)
-    let stripe = env::var("STRIPE_SECRET_KEY").ok().map(|key| credits::stripe::Stripe::new(
+    //credits are bought through stripe, which has what's for sale (atlas_shared::stripe)
+    let stripe = env::var("STRIPE_SECRET_KEY").ok().map(|key| atlas_shared::stripe::Stripe::new(
         http.clone(),
         key,
         env::var("APP_URL").unwrap_or_else(|_| "http://localhost:5173".to_string()),
     ));
 
     //accounts live in a Cognito user pool (infrastructure/cognito.tf). The api can't sign anyone in without one
-    let cognito = auth::cognito::Cognito::new(
+    let cognito = operations::auth::cognito::Cognito::new(
         env::var("COGNITO_USER_POOL_ID").expect("COGNITO_USER_POOL_ID is not set"),
         env::var("COGNITO_CLIENT_ID").expect("COGNITO_CLIENT_ID is not set"),
-        http.clone(),
     ).await;
+
+    //the operational records, such as accounts, in DynamoDB
+    let db = atlas_shared::store::client(&aws);
+    let auth = atlas_shared::auth::Auth::from_env(http.clone(), db.clone());
 
     //create state every route can grab from
     let state = AppState {
         graph,
+        db,
         s3: aws_sdk_s3::Client::new(&mail_config),
         evidence_s3: atlas_shared::storage::evidence_s3().await,
         ses: aws_sdk_sesv2::Client::new(&mail_config),
@@ -93,33 +106,24 @@ async fn main() {
         http,
         stripe,
         //Notify is set up in us-east-1, with mail (infrastructure/sms.tf)
-        notify: env::var("NOTIFY_CONFIGURATION_ID").ok().map(|configuration_id| auth::phone_code::Notify {
+        notify: env::var("NOTIFY_CONFIGURATION_ID").ok().map(|configuration_id| operations::auth::phone_code::Notify {
             client: aws_sdk_pinpointsmsvoicev2::Client::new(&mail_config),
             configuration_id,
         }),
         cognito,
+        auth,
     };
 
     // build our application 
     let app = Router::new()
-        .nest("/api/auth", auth::router())
-        .nest("/api/personality", personality::router())
-        .nest("/api/topics", topics::router())
-        .nest("/api/collections", topics::collections::router())
-        .nest("/api/skills", skills::router())
-        .nest("/api/abilities", abilities::router())
-        .nest("/api/occupations", occupations::router())
-        .nest("/api/evidence", evidence::router())
-        .nest("/api/feedback", feedback::router())
-        .nest("/api/admin", admin::router(state.clone()))
-        .nest("/api/profiles", profile::router())
-        .nest("/api/overall", profile::overall::router())
-        .nest("/api/credits", credits::router())
-        .nest("/api/organizations", organizations::router())
-        .nest("/api/resume", resume::router())
-        .nest("/api/social", social::router())
-        .nest("/mcp", mcp::router(state.clone()))
-        .route("/share/{username}", get(profile::share_page))
+        //signing in, which every site sends here
+        .nest("/api/auth", operations::auth::router())
+        .nest("/api/atlas", api::http::atlas())
+        .nest("/api/profile", api::http::profile())
+        .nest("/api/instrument", api::http::instrument())
+        .nest("/api/operations", operations::router(state.clone()))
+        .nest("/mcp", api::mcp::router(state.clone()))
+        .route("/share/{username}", get(people::shared::share_page))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http()
             .make_span_with(request_span)

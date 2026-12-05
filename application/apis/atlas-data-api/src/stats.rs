@@ -22,9 +22,9 @@ const TOP: i64 = 25;
 //how many bands a spread from 0 to 1 is cut into
 const BANDS: i64 = 10;
 
-//whether a Person `p` is counted: someone with an account, and not one of the testing personas, whose phones are all
-//in the fictional +1 555-555 range
-pub const COUNTED: &str = "p.cognitoSub IS NOT NULL AND NOT coalesce(p.phone, '') STARTS WITH '+1555555'";
+//whether a Person `p` is counted: someone with an account, which only they have a username for, and not one of the
+//testing personas, whose phones are all in the fictional +1 555-555 range
+pub const COUNTED: &str = "p.username IS NOT NULL AND NOT coalesce(p.phone, '') STARTS WITH '+1555555'";
 
 //the minimum group. A debug build reads STATS_MIN_GROUP, so the statistics can be tried against a graph with few people
 pub fn min_group() -> i64 {

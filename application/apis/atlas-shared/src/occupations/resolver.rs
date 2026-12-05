@@ -106,7 +106,7 @@ pub async fn resolve(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, ti
 pub async fn create(graph: &Graph, bus: &Option<Bus>, title: &str, description: &str, vector: Vec<f64>) -> Result<String, BoxError> {
     let mut rows = graph.execute(query("
         MERGE (o:Occupation {title: $title})
-        ON CREATE SET o.id = randomUUID(), o.description = $description, o.alternateTitles = [], o.vector = $vector,
+        ON CREATE SET o:Atlas, o.id = randomUUID(), o.description = $description, o.alternateTitles = [], o.vector = $vector,
                       o.status = 'filling', o.createdDate = datetime(), o.justCreated = true
         WITH o, o.justCreated IS NOT NULL AS created
         REMOVE o.justCreated

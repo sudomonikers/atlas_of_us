@@ -15,7 +15,7 @@
 // =============================================================================
 
 MERGE (c:Collection {id: "life-knowledge"})
-SET c.name = "Life Knowledge",
+SET c:Instrument, c.name = "Life Knowledge",
     c.description = "What adult life takes that school mostly skipped: money, paperwork, work, health, the home, getting around and the people in your life.";
 
 MATCH (:Collection {id: "life-knowledge"})-[contains:CONTAINS]->(:Topic)
@@ -72,7 +72,7 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();
 
 UNWIND [
@@ -125,5 +125,5 @@ WITH t, x
 UNWIND x.questions AS q
 MATCH (t)-[:HAS_LEVEL]->(l:BloomLevel {rank: q.rank})
 MERGE (question:QuizQuestion)-[:TESTS]->(l)
-ON CREATE SET question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
+ON CREATE SET question:Instrument, question.id = randomUUID(), question.prompt = q.prompt, question.choices = q.choices,
               question.answer = q.answer, question.explanation = q.explanation, question.createdAt = datetime();

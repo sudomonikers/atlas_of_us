@@ -10,7 +10,7 @@ the graph itself, read `../data_model/personality/personality.md`.
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/personality/` | The chapters, My Personality and Explore |
-| API | `application/apis/atlas-api/src/domains/personality/` | Saves answers, decides when to score, queues scoring and contests, serves scores and evidence |
+| API | `application/apis/atlas-api/src/personality/` | Saves answers, decides when to score, queues scoring and contests, serves scores and evidence |
 | Jobs | `application/apis/atlas-jobs/src/jobs/` | Scoring, reviewing contests and writing the report, with Bedrock |
 | Skill requirements | `application/apis/atlas-jobs/src/events/skill_filled/` | Links a filled skill's levels to the traits they take |
 | Jobs lambda | `application/infrastructure/jobs_lambda.tf` | The function the API hands jobs to |

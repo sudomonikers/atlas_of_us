@@ -102,7 +102,7 @@ pub async fn resolve(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, to
         .collect();
     let mut verdicts: Vec<Option<Verdict>> = named.iter().map(|_| None).collect();
     if !judged.is_empty() {
-        let input = invoke(graph, bedrock, SMALL_MODEL, json!({
+        let input = invoke(bedrock, SMALL_MODEL, json!({
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": 8000,
             "temperature": 0,

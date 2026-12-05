@@ -2,4 +2,3 @@ CREATE CONSTRAINT person_phone IF NOT EXISTS FOR (p:Person) REQUIRE p.phone IS U
 CREATE CONSTRAINT person_email IF NOT EXISTS FOR (p:Person) REQUIRE p.email IS UNIQUE;
 CREATE CONSTRAINT person_username IF NOT EXISTS FOR (p:Person) REQUIRE p.username IS UNIQUE;
 CREATE CONSTRAINT person_id IF NOT EXISTS FOR (p:Person) REQUIRE p.id IS UNIQUE;
-CREATE CONSTRAINT person_cognito_sub IF NOT EXISTS FOR (p:Person) REQUIRE p.cognitoSub IS UNIQUE;

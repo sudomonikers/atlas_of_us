@@ -17,20 +17,20 @@ export interface Balance {
 
 export type Kind = 'pack' | 'subscription';
 
-export const getCredits = () => request<Balance>('GET', '/credits');
+export const getCredits = () => request<Balance>('GET', '/operations/credits');
 
 //sends them to Stripe to pay for a pack or the subscription
 export const checkout = async (kind: Kind) => {
-  const { url } = await request<{ url: string }>('POST', '/credits/checkout', { kind });
+  const { url } = await request<{ url: string }>('POST', '/operations/credits/checkout', { kind });
   window.location.href = url;
 };
 
 //settles the checkout they've come back from
-export const confirm = async (checkout: string) => setBalance(await request<Balance>('POST', '/credits/confirm', { checkout }));
+export const confirm = async (checkout: string) => setBalance(await request<Balance>('POST', '/operations/credits/confirm', { checkout }));
 
 //sends them to Stripe to manage or cancel their subscription
 export const manage = async () => {
-  const { url } = await request<{ url: string }>('POST', '/credits/portal');
+  const { url } = await request<{ url: string }>('POST', '/operations/credits/portal');
   window.location.href = url;
 };
 
@@ -86,9 +86,9 @@ export interface ApiKey {
   last_used_at: string | null;
 }
 
-export const getKeys = () => request<ApiKey[]>('GET', '/auth/keys');
+export const getKeys = () => request<ApiKey[]>('GET', '/operations/keys');
 
 //makes a key, and gives back the key itself: the one time it's seen
-export const makeKey = (name: string) => request<{ key: string; api_key: ApiKey }>('POST', '/auth/keys', { name });
+export const makeKey = (name: string) => request<{ key: string; api_key: ApiKey }>('POST', '/operations/keys', { name });
 
-export const revokeKey = (id: string) => request<void>('DELETE', `/auth/keys/${id}`);
+export const revokeKey = (id: string) => request<void>('DELETE', `/operations/keys/${id}`);

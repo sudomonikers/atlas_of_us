@@ -4,7 +4,7 @@
 // and answer in the page (see ./play.ts).
 import type { Page } from '@playwright/test';
 import type { Abilities } from '../personas/persona.ts';
-import { button, COUNT_IN, GAME_MS, moved, pause, responder, resume, settled, shows, STEP_MS, wait } from './play.ts';
+import { button, COUNT_IN, finished, GAME_MS, moved, pause, responder, resume, settled, shows, STEP_MS, wait } from './play.ts';
 import { MATRIX_ITEMS, MATRIX_PRACTICE } from '../../src/abilities/matrix_puzzles/items.ts';
 import { SERIES_ITEMS, SERIES_PRACTICE } from '../../src/abilities/number_series/items.ts';
 import { ROTATION_ITEMS, ROTATION_PRACTICE } from '../../src/abilities/shape_rotation/items.ts';
@@ -210,7 +210,7 @@ const distractingArrows: Game = async (page, slower) => {
   await button(page, 'Start the practice').click();
   await shows(page, 'Practice done.', GAME_MS);
   await button(page, `Start: ${TIMED.flanker.count} rows`).click();
-  await shows(page, 'Done', GAME_MS);
+  await finished(page);
   await stop();
 };
 
@@ -219,14 +219,14 @@ const distractingArrows: Game = async (page, slower) => {
 const reactionTime: Game = async (page, ms) => {
   const stop = await responder(page, { kind: 'reaction', ms });
   await page.locator('button[aria-label="The reaction box"]').click();
-  await shows(page, 'Done', GAME_MS);
+  await finished(page);
   await stop();
 };
 
 const choiceReaction: Game = async (page, ms) => {
   const stop = await responder(page, { kind: 'choice', ms });
   await button(page, 'Start').click();
-  await shows(page, 'Done', GAME_MS);
+  await finished(page);
   await stop();
 };
 
@@ -290,7 +290,7 @@ const timing: Game = async (page, off) => {
   await button(page, 'Start the practice').click();
   await shows(page, 'Practice done.', GAME_MS);
   await button(page, `Start: ${TIMINGS.length} tries`).click();
-  await shows(page, 'Done', GAME_MS);
+  await finished(page);
   await stop();
 };
 
@@ -672,7 +672,7 @@ const sideVision: Game = async (page, seen) => {
   await button(page, 'Start the practice').click();
   await shows(page, 'Practice done.', GAME_MS);
   await button(page, /^Start: \d+ flashes/).click();
-  await shows(page, 'Done', GAME_MS);
+  await finished(page);
   await stop();
 };
 

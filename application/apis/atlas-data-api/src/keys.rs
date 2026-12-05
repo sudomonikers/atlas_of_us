@@ -1,17 +1,17 @@
 //Organization keys: finding the organization a call's key belongs to, and counting the call for billing.
 //A key is `atlas_co_` and 40 letters and digits, sent as a bearer token. CloudFront's edge function moves it into
 //x-atlas-token, since CloudFront signs its requests here in Authorization; running locally, Authorization is read too.
-//An OrganizationKey keeps a SHA-256 hash of it. Only a verified organization with billing set up is answered.
-//Each call to /v1, and each MCP tool call, adds one to its key's Usage for the hour, which the hourly usage report
-//in atlas-jobs sends to Stripe
+//The atlas-organization-keys table keeps a SHA-256 hash of it. Only a verified organization with billing set up is
+//answered. Each call to /v1, and each MCP tool call, adds one to the organization's hour in atlas-usage, which the
+//hourly usage report in atlas-jobs sends to Stripe
 use axum::{
     extract::{Request, State},
     http::{HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use atlas_shared::store::{self, ORGANIZATION_ACCOUNTS, ORGANIZATION_KEYS, USAGE, condition_failed, n, now, s};
 use chrono::{DurationRound, TimeDelta, Utc};
-use neo4rs::query;
 use sha2::{Digest, Sha256};
 
 use crate::{AppState, failure::{Failure, internal}};
@@ -30,60 +30,62 @@ fn hash(key: &str) -> String {
     Sha256::digest(key.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-//the start of the hour a call falls in, such as 2026-12-03T14:00:00Z. A key's Usage for it has the id `<key id>@<hour>`
+//the start of the hour a call falls in, such as 2026-12-03T14:00:00Z
 fn this_hour() -> String {
     Utc::now().duration_trunc(TimeDelta::hours(1)).unwrap_or_else(|_| Utc::now()).format("%Y-%m-%dT%H:00:00Z").to_string()
 }
 
-//adds one to the key `k` of the organization `o` for the hour $hour. Usage.id is unique, so two calls at once share one
-const COUNT_CALL: &str = "
-    SET k.lastUsedAt = datetime()
-    MERGE (u:Usage {id: k.id + '@' + $hour})
-      ON CREATE SET u.hour = datetime($hour), u.calls = 0
-    MERGE (k)-[:USED]->(u)
-    MERGE (o)-[:HAD_USAGE]->(u)
-    SET u.calls = u.calls + 1";
-
-//a key's organization, and whether it may call. When `count` and it may, the call is counted in the same query
+//a key's organization, and whether it may call. When `count` and it may, the call is counted
 async fn find(state: &AppState, key: &str, count: bool) -> Result<Caller, Failure> {
-    let mut rows = state.graph.execute(query(&format!("
-        MATCH (o:Organization)-[:HAS_API_KEY]->(k:OrganizationKey {{hash: $hash}})
-        WITH o, k, o.status = 'verified' AND o.stripeSubscriptionItemId IS NOT NULL AS open
-        CALL (o, k, open) {{
-            WITH * WHERE open AND $count
-            {COUNT_CALL}
-        }}
-        RETURN o.id AS organization_id, k.id AS key_id, o.status AS status, open
-    "))
-        .param("hash", hash(key))
-        .param("count", count)
-        .param("hour", this_hour())
-    ).await.map_err(internal)?;
-    let row = rows.next().await.map_err(internal)?
-        .ok_or_else(|| Failure::new(StatusCode::UNAUTHORIZED, "That key isn't valid. Make one on business.atlas-of-us.com."))?;
-    let status: Option<String> = row.get("status").map_err(internal)?;
-    let open: bool = row.get("open").map_err(internal)?;
-    if !open {
+    let refused = || Failure::new(StatusCode::UNAUTHORIZED, "That key isn't valid. Make one on data.atlas-of-us.com.");
+    let used = state.db.update_item().table_name(ORGANIZATION_KEYS).key("hash", s(hash(key)))
+        .update_expression("SET #lastUsedAt = :now")
+        .condition_expression("attribute_exists(#hash)")
+        .expression_attribute_names("#lastUsedAt", "lastUsedAt")
+        .expression_attribute_names("#hash", "hash")
+        .expression_attribute_values(":now", s(now()))
+        .return_values(aws_sdk_dynamodb::types::ReturnValue::AllNew)
+        .send().await;
+    let key = match used {
+        Ok(used) => store::Item(used.attributes.unwrap_or_default()),
+        Err(e) if condition_failed(&e) => return Err(refused()),
+        Err(e) => return Err(internal(store::error(e))),
+    };
+    let caller = Caller { organization_id: key.str("organizationId").ok_or_else(refused)?, key_id: key.str("id").ok_or_else(refused)? };
+    let account = store::get(&state.db, ORGANIZATION_ACCOUNTS, &[("organizationId", s(caller.organization_id.as_str()))]).await
+        .map_err(internal)?.unwrap_or_default();
+    let status = account.str("status");
+    if status.as_deref() != Some("verified") || !account.has("stripeSubscriptionItemId") {
         return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, match status.as_deref() {
-            Some("verified") => "Set up billing for your organization on business.atlas-of-us.com to use the data API.",
+            Some("verified") => "Set up billing for your organization on data.atlas-of-us.com to use the data API.",
             Some("declined") => "Your organization's account was declined.",
             _ => "Your organization's account is waiting for approval.",
         }));
     }
-    Ok(Caller { organization_id: row.get("organization_id").map_err(internal)?, key_id: row.get("key_id").map_err(internal)? })
+    if count {
+        add_call(state, &caller.organization_id).await.map_err(internal)?;
+    }
+    Ok(caller)
+}
+
+//adds one to the organization's calls this hour, and keeps the hour in the unreported index until the usage report
+//sends it
+async fn add_call(state: &AppState, organization_id: &str) -> Result<(), atlas_shared::BoxError> {
+    state.db.update_item().table_name(USAGE)
+        .key("organizationId", s(organization_id))
+        .key("hour", s(this_hour()))
+        .update_expression("ADD #calls :one SET #unreported = :yes")
+        .expression_attribute_names("#calls", "calls")
+        .expression_attribute_names("#unreported", "unreported")
+        .expression_attribute_values(":one", n(1))
+        .expression_attribute_values(":yes", s("yes"))
+        .send().await.map_err(store::error)?;
+    Ok(())
 }
 
 //counts an MCP tool call. A count that can't be made is logged, and the call still answered
 pub async fn count(state: &AppState, caller: &Caller, tool: &str) {
-    let counted = state.graph.run(query(&format!("
-        MATCH (o:Organization {{id: $organizationId}})-[:HAS_API_KEY]->(k:OrganizationKey {{id: $keyId}})
-        {COUNT_CALL}
-    "))
-        .param("organizationId", caller.organization_id.as_str())
-        .param("keyId", caller.key_id.as_str())
-        .param("hour", this_hour())
-    ).await;
-    match counted {
+    match add_call(state, &caller.organization_id).await {
         Ok(()) => tracing::info!(tool, organization_id = caller.organization_id, key_id = caller.key_id, "data api call"),
         Err(e) => tracing::error!(tool, organization_id = caller.organization_id, "couldn't count a call: {e}"),
     }

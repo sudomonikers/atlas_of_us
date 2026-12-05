@@ -93,7 +93,7 @@ export interface Measurements {
 }
 
 //every measurement, with the logged in user's readings
-export const getMeasurements = () => request<Measurements>('GET', '/abilities/measurements');
+export const getMeasurements = () => request<Measurements>('GET', '/instrument/measurements');
 
 //a reading just recorded, with where the user now stands on every ability, since it may show one
 export interface Recorded {
@@ -103,15 +103,15 @@ export interface Recorded {
 
 //records a reading, returning it with its percentile and the user's abilities
 export const addReading = (id: string, value: number, measuredOn: string) =>
-  request<Recorded>('POST', `/abilities/measurements/${encodeURIComponent(id)}/readings`, { value, measured_on: measuredOn });
+  request<Recorded>('POST', `/profile/abilities/measurements/${encodeURIComponent(id)}/readings`, { value, measured_on: measuredOn });
 
 //has the api score typed answers, for a test such as Brick Uses, and record the score as a reading. Returns the
 //reading, the answers that counted and the user's abilities
 export const scoreAnswers = (id: string, answers: string[], measuredOn: string) =>
-  request<Recorded & { counted: string[] }>('POST', `/abilities/measurements/${encodeURIComponent(id)}/answers`, { answers, measured_on: measuredOn });
+  request<Recorded & { counted: string[] }>('POST', `/instrument/measurements/${encodeURIComponent(id)}/answers`, { answers, measured_on: measuredOn });
 
 //removes a reading, returning the user's abilities
-export const deleteReading = (id: string) => request<Ability[]>('DELETE', `/abilities/readings/${encodeURIComponent(id)}`);
+export const deleteReading = (id: string) => request<Ability[]>('DELETE', `/profile/abilities/readings/${encodeURIComponent(id)}`);
 
 //a fact about the user's body that's one of a few choices, such as which hand they use, with their answer
 export interface Characteristic {
@@ -127,7 +127,7 @@ export interface Me {
   characteristics: Characteristic[]; //in the order they're asked
 }
 
-export const getMe = () => request<Me>('GET', '/abilities/me');
+export const getMe = () => request<Me>('GET', '/profile/abilities/me');
 
 //the characteristics to change, by id, each to one of its choices or to null to take the answer back. The rest stay
 //as they are
@@ -137,7 +137,7 @@ export interface MeChange {
 
 //changes the user's characteristics. Returns them, and the user's abilities when their sex changed, since who they're
 //compared with moves every percentile
-export const setMe = (change: MeChange) => request<{ me: Me; abilities: Ability[] | null }>('PUT', '/abilities/me', change);
+export const setMe = (change: MeChange) => request<{ me: Me; abilities: Ability[] | null }>('PUT', '/profile/abilities/me', change);
 
 //the hand the user uses most, left or right, when they've said it's one of them
 export const handOf = (me: Me) => {
@@ -258,7 +258,7 @@ export const CATEGORIES: { id: Ability['category']; label: string }[] = [
 ];
 
 //every ability, with where the user stands on each, worked out again from what they've recorded
-export const getAbilities = () => request<Ability[]>('GET', '/abilities/abilities');
+export const getAbilities = () => request<Ability[]>('GET', '/profile/abilities');
 
 //one of the user's conditions or impairments, as it can affect an ability
 export interface ConditionOn {
@@ -281,7 +281,7 @@ export interface AffectedBy {
 }
 
 //the abilities the user's conditions and impairments can affect
-export const getAffectedBy = () => request<AffectedBy[]>('GET', '/abilities/abilities/affected-by');
+export const getAffectedBy = () => request<AffectedBy[]>('GET', '/profile/abilities/affected-by');
 
 //a body function
 export interface BodyFunction {
@@ -341,14 +341,14 @@ export const CHANGES: { value: Change; label: string }[] = [
 ];
 
 //every body function, with the logged in user's impairments. The parts come from getAnatomy
-export const getImpairments = () => request<Impairments>('GET', '/abilities/impairments');
+export const getImpairments = () => request<Impairments>('GET', '/profile/abilities/impairments');
 
 //notes or changes an impairment. change only applies to parts. Returns the user's abilities, which note it
 export const setImpairment = (id: string, extent: Extent, change: Change | null) =>
-  request<Ability[]>('PUT', `/abilities/impairments/${encodeURIComponent(id)}`, { extent, change });
+  request<Ability[]>('PUT', `/profile/abilities/impairments/${encodeURIComponent(id)}`, { extent, change });
 
 //removes an impairment, returning the user's abilities
-export const clearImpairment = (id: string) => request<Ability[]>('DELETE', `/abilities/impairments/${encodeURIComponent(id)}`);
+export const clearImpairment = (id: string) => request<Ability[]>('DELETE', `/profile/abilities/impairments/${encodeURIComponent(id)}`);
 
 //a condition: a disease from Mondo or a feature from HPO, with the body functions and parts it affects
 export interface Condition {
@@ -408,7 +408,7 @@ export const SEVERITIES: { value: Severity; label: string }[] = [
 ];
 
 //every condition, with the logged in user's
-export const getConditions = () => request<Conditions>('GET', '/abilities/conditions');
+export const getConditions = () => request<Conditions>('GET', '/atlas/abilities/conditions');
 
 //what a search finds, best first: our conditions, Mondo and HPO terms not in the Atlas yet when ours are few, and the body
 //functions and parts an impairment can be in, each by id
@@ -421,16 +421,16 @@ export interface Found {
 }
 
 //searches for conditions and impairments, or only the body parts
-export const search = (q: string, only?: 'parts') => request<Found>('GET', `/abilities/search?q=${encodeURIComponent(q)}${only ? `&only=${only}` : ''}`);
+export const search = (q: string, only?: 'parts') => request<Found>('GET', `/atlas/abilities/search?q=${encodeURIComponent(q)}${only ? `&only=${only}` : ''}`);
 
 //adds a Mondo or HPO term as a condition, or gives back the one we have
-export const addCondition = (sourceId: string) => request<Condition>('POST', '/abilities/conditions', { source_id: sourceId });
+export const addCondition = (sourceId: string) => request<Condition>('POST', '/atlas/abilities/conditions', { source_id: sourceId });
 
 //notes that the user has a condition, or changes what they've said about it
 export const setMyCondition = (id: string, severity: Severity | null, diagnosed: boolean, managed: boolean) =>
-  request<void>('PUT', `/abilities/conditions/${encodeURIComponent(id)}/mine`, { severity, diagnosed, managed });
+  request<void>('PUT', `/profile/abilities/conditions/${encodeURIComponent(id)}`, { severity, diagnosed, managed });
 
-export const clearMyCondition = (id: string) => request<void>('DELETE', `/abilities/conditions/${encodeURIComponent(id)}/mine`);
+export const clearMyCondition = (id: string) => request<void>('DELETE', `/profile/abilities/conditions/${encodeURIComponent(id)}`);
 
 //a part of the body, from FMA, as the 3D body and the search need it
 export interface PartSummary {
@@ -450,7 +450,7 @@ export interface PartRef {
 }
 
 //every part of the body
-export const getAnatomy = () => request<PartSummary[]>('GET', '/abilities/anatomy');
+export const getAnatomy = () => request<PartSummary[]>('GET', '/atlas/abilities/anatomy');
 
 //a name to show, with a capital first letter, for the ontologies that have them in lower case
 export const capitalized = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -471,7 +471,7 @@ export interface AbilitiesSummary {
 //the user's summary, and where it's at
 export type SummaryState = WriteUpState<AbilitiesSummary>;
 
-export const getSummary = () => request<SummaryState>('GET', '/abilities/summary');
+export const getSummary = () => request<SummaryState>('GET', '/profile/abilities/summary');
 
 //asks for the summary to be written, from everything the user has added so far
-export const askForSummary = () => request<SummaryState>('POST', '/abilities/summary');
+export const askForSummary = () => request<SummaryState>('POST', '/profile/abilities/summary');

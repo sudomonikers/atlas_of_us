@@ -6,7 +6,7 @@ use serde_json::json;
 use tracing::Instrument;
 
 use crate::bedrock::{BoxError, invoke};
-use crate::jobs::failed_query;
+use crate::jobs::{done, failed};
 
 //writes the overall summary of a person, at the top of the Overall view of their profile. The api gathers what it's
 //written from and queues this when the person asks for it (atlas-api profile/overall.rs)
@@ -85,14 +85,14 @@ pub async fn run(graph: &Graph, job: SummaryJob) {
     async {
         let started = Instant::now();
         match write(graph, &job).await {
-            Ok(()) => tracing::info!(latency_ms = started.elapsed().as_millis() as u64, "overall summary written"),
+            Ok(()) => {
+                done(&job.person_id, "overallSummary").await;
+                tracing::info!(latency_ms = started.elapsed().as_millis() as u64, "overall summary written");
+            }
             Err(e) => {
                 tracing::error!("couldn't write the overall summary: {e}");
                 //the person is told it couldn't be written, so they can ask again, and gets back the credit they spent on it
-                let failed = graph.run(query(&failed_query("overallSummary")).param("personId", job.person_id.as_str())).await;
-                if let Err(e) = failed {
-                    tracing::error!("couldn't mark the overall summary failed: {e}");
-                }
+                failed(&job.person_id, "overallSummary").await;
             }
         }
     }.instrument(tracing::info_span!("overall_summary", person_id = job.person_id)).await
@@ -103,7 +103,7 @@ async fn write(graph: &Graph, job: &SummaryJob) -> Result<(), BoxError> {
     let model = env::var("BEDROCK_MODEL_ID")?;
     let data: serde_json::Value = serde_json::from_str(&job.input)?;
     let phrases = json!({"type": "array", "items": {"type": "string"}});
-    let input = invoke(graph, &client, &model, json!({
+    let input = invoke(&client, &model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 3000,
         "temperature": 0,
@@ -138,8 +138,7 @@ async fn write(graph: &Graph, job: &SummaryJob) -> Result<(), BoxError> {
 
     graph.run(query("
         MATCH (p:Person {id: $personId})
-        SET p.overallSummary = $summary, p.overallSummaryInput = $input, p.overallSummaryAt = datetime(),
-            p.overallSummaryCharged = false
+        SET p.overallSummary = $summary, p.overallSummaryInput = $input, p.overallSummaryAt = datetime()
     ")
         .param("personId", job.person_id.as_str())
         .param("summary", serde_json::to_string(&summary)?)

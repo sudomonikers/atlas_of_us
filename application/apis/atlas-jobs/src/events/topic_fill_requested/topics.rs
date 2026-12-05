@@ -176,7 +176,7 @@ async fn fill(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
         return Ok(false);
     }
 
-    let LlmFill { ideas: named, mut levels } = generate(graph, bedrock, model, &stub).await?;
+    let LlmFill { ideas: named, mut levels } = generate(bedrock, model, &stub).await?;
     levels.sort_by_key(|level| level.rank);
     if levels.iter().map(|level| level.rank).ne(1..=6) {
         return Err(format!("expected levels ranked 1 to 6, got {:?}", levels.iter().map(|l| l.rank).collect::<Vec<_>>()).into());
@@ -212,8 +212,8 @@ async fn fill(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
 }
 
 //one bedrock call that names the Ideas and writes all six levels from them
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, stub: &Stub) -> Result<LlmFill, BoxError> {
-    let input = invoke(graph, bedrock, model, json!({
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, stub: &Stub) -> Result<LlmFill, BoxError> {
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 16000,
         "system": [{"type": "text", "text": FILL_PROMPT, "cache_control": {"type": "ephemeral"}}],
@@ -337,7 +337,7 @@ async fn save(graph: &Graph, topic_id: &str, levels: &[LlmLevel], named: &[LlmId
                 RETURN i, false AS created
                 UNION
                 WITH slot WHERE slot.existing IS NULL
-                CREATE (i:Idea {id: randomUUID(), name: slot.name, type: slot.type, description: slot.description,
+                CREATE (i:Idea:Atlas {id: randomUUID(), name: slot.name, type: slot.type, description: slot.description,
                                 vector: slot.vector, createdDate: datetime()})
                 RETURN i, true AS created
             }

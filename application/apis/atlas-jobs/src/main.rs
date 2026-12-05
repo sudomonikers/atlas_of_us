@@ -5,12 +5,20 @@ mod events;
 mod ideas;
 mod jobs;
 
-use std::{env, io::IsTerminal, sync::Arc};
+use std::{env, io::IsTerminal, sync::{Arc, OnceLock}};
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use neo4rs::Graph;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
+
+//the operational records (atlas_shared::store), such as the accounts paid writes spend credits from, set up once when
+//the worker starts
+static DB: OnceLock<aws_sdk_dynamodb::Client> = OnceLock::new();
+
+pub fn db() -> &'static aws_sdk_dynamodb::Client {
+    DB.get().expect("the DynamoDB client is set up when the worker starts")
+}
 
 //an event comes wrapped by its rule with the handler it's for (infrastructure/events.tf). Anything else is a job
 async fn run(graph: &Graph, payload: serde_json::Value) {
@@ -37,6 +45,8 @@ async fn main() {
         env::var("NEO4J_USER").unwrap_or_else(|_| "neo4j".to_string()),
         env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "neo".to_string())
     ).unwrap();
+    let aws = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+    DB.set(atlas_shared::store::client(&aws)).expect("the DynamoDB client is set up once");
 
     //lambda sets AWS_LAMBDA_RUNTIME_API, otherwise run as a local server
     if env::var("AWS_LAMBDA_RUNTIME_API").is_err() {

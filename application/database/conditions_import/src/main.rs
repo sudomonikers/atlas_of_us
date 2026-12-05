@@ -243,7 +243,7 @@ UNWIND [
 {}
 ] AS c
 MERGE (n:Condition {{sourceId: c.sourceId}})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.source = c.source,
     n.name = c.name,
     n.sourceUri = c.sourceUri,

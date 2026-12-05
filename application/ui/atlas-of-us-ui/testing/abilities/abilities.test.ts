@@ -32,15 +32,15 @@ interface Characteristic {
 //takes back everything the persona entered in Abilities, and has the story open it again. The ui has no button
 //for either
 async function reset(token: string) {
-  await call('DELETE', '/abilities/me', undefined, token);
-  await call('PATCH', '/auth/config', { abilities_intro_seen: false }, token);
+  await call('DELETE', '/profile/abilities/me', undefined, token);
+  await call('PATCH', '/operations/settings', { abilities_intro_seen: false }, token);
 }
 
 async function catalog(token: string): Promise<Catalog> {
   const [{ measurements }, { characteristics }, { conditions }] = await Promise.all([
-    call<{ measurements: Measurement[] }>('GET', '/abilities/measurements', undefined, token),
-    call<{ characteristics: Characteristic[] }>('GET', '/abilities/me', undefined, token),
-    call<{ conditions: Catalog['conditions'] }>('GET', '/abilities/conditions', undefined, token),
+    call<{ measurements: Measurement[] }>('GET', '/instrument/measurements', undefined, token),
+    call<{ characteristics: Characteristic[] }>('GET', '/profile/abilities/me', undefined, token),
+    call<{ conditions: Catalog['conditions'] }>('GET', '/atlas/abilities/conditions', undefined, token),
   ]);
   return { measurements, characteristics, conditions };
 }
@@ -76,7 +76,7 @@ for (const [file, persona] of Object.entries(personas)) {
       more = await test.step(title, () => playChapter(page, mine, known, recorded));
     }
 
-    const abilities = await call<Ability[]>('GET', '/abilities/abilities', undefined, token);
+    const abilities = await call<Ability[]>('GET', '/profile/abilities', undefined, token);
     const placed = Object.fromEntries(abilities.map((a) => [a.name, { value: a.value, confidence: a.confidence }]));
     await testInfo.attach('abilities', { body: JSON.stringify(placed), contentType: 'application/json' });
     await testInfo.attach('readings', { body: JSON.stringify(recorded), contentType: 'application/json' });

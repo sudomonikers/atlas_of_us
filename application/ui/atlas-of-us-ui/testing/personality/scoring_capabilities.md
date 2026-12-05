@@ -81,7 +81,7 @@ The single biggest gain came from reading each person's answers all at once inst
 - **Replay bug:** a replayed scene down a different branch kept the old answers, and they were scored. Answering a scene's first question now clears that scene's old answers first.
 - **API deadlocks:** result streams held pooled connections, so ten simultaneous players hung the API. Each query now releases its connection as soon as it's read. The old-answer deletes run in their own small transactions.
 - **Request logging:** the API logs every request's start and finish, with debug logs for each scoring step.
-- **Clearing a test account:** `DELETE /api/personality/answers` clears the signed-in person's own answers and scores. The harness uses it, so every run starts from scratch.
+- **Clearing a test account:** `DELETE /api/profile/personality/answers` clears the signed-in person's own answers and scores. The harness uses it, so every run starts from scratch.
 
 ## Recommended next steps
 1. **Validate against real people, which matters most.**
@@ -93,4 +93,4 @@ The single biggest gain came from reading each person's answers all at once inst
 4. **The social and moral traits:** Modesty, Cooperation, Adaptability.
    - Look at which scenes give real trade-offs for them.
    - Rework the choices that still have one obviously good option.
-5. **Production:** the atlas-api deployed earlier already scores every 5 scenes. `DELETE /api/personality/answers` was added after that deploy, so production doesn't have it yet.
+5. **Production:** the atlas-api deployed earlier already scores every 5 scenes. `DELETE /api/profile/personality/answers` was added after that deploy, so production doesn't have it yet.

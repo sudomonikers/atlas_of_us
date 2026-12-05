@@ -1,7 +1,7 @@
 import { request } from '../auth/api';
 
 //evidence: notes and files a person gives about something. A module serves the routes to add it under its own base
-//path (e.g. /topics/<id>/evidence), and removing and downloading a piece live under /evidence
+//path (e.g. /profile/topics/<id>/evidence), and removing and downloading a piece live under /profile/evidence
 
 //a note, or a file someone gave as evidence
 export interface Evidence {
@@ -22,7 +22,7 @@ export const MAX_EVIDENCE = 5; //pieces about one thing
 //browsers leave some files' type empty, so it's worked out from the name
 const fileType = (file: File) => file.type || (file.name.toLowerCase().endsWith('.md') ? 'text/markdown' : 'text/plain');
 
-//the calls that add the logged in user's evidence about one thing, served under `base` (e.g. /topics/<id>)
+//the calls that add the logged in user's evidence about one thing, served under `base` (e.g. /profile/topics/<id>)
 export function evidenceApi(base: string) {
   return {
     addNote: (text: string) => request<Evidence>('POST', `${base}/evidence`, { text }),
@@ -43,7 +43,7 @@ export function evidenceApi(base: string) {
 
 export type EvidenceApi = ReturnType<typeof evidenceApi>;
 
-export const removeEvidence = (evidenceId: string) => request<void>('DELETE', `/evidence/${encodeURIComponent(evidenceId)}`);
+export const removeEvidence = (evidenceId: string) => request<void>('DELETE', `/profile/evidence/${encodeURIComponent(evidenceId)}`);
 
 //a short-lived url that downloads a file of evidence
-export const fileUrl = (evidenceId: string) => request<{ url: string }>('GET', `/evidence/${encodeURIComponent(evidenceId)}/file`);
+export const fileUrl = (evidenceId: string) => request<{ url: string }>('GET', `/profile/evidence/${encodeURIComponent(evidenceId)}/file`);

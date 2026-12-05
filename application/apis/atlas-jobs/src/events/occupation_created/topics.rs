@@ -110,7 +110,7 @@ async fn work(
     drop(rows);
 
     let existing = super::nearby(graph, id, "topic_vector").await?;
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 6000,
         "system": [{"type": "text", "text": PROMPT, "cache_control": {"type": "ephemeral"}}],

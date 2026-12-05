@@ -41,14 +41,17 @@ pub async fn handle(graph: &Graph, job: Value) {
     }
 }
 
-//marks a premium feature's write failed and gives back the credit spent on it, once. `feature` is the prefix of its
-//properties on the Person, such as abilitiesSummary (see the api's credits module)
-pub fn failed_query(feature: &str) -> String {
-    format!("
-        MATCH (p:Person {{id: $personId}})
-        SET p.lock = true REMOVE p.lock
-        SET p.{feature}FailedAt = datetime(),
-            p.credits = coalesce(p.credits, 0) + CASE WHEN coalesce(p.{feature}Charged, false) THEN 1 ELSE 0 END,
-            p.{feature}Charged = false
-    ")
+//marks a paid write failed and gives back the credit spent on it, once. `feature` is its name on the person's account,
+//such as abilitiesSummary (atlas_shared::accounts). A failure to mark it is logged
+pub async fn failed(person_id: &str, feature: &str) {
+    if let Err(e) = atlas_shared::accounts::fail(crate::db(), person_id, feature).await {
+        tracing::error!(person_id, feature, "couldn't mark the write failed: {e}");
+    }
+}
+
+//marks a paid write done, so the credit spent on it stays spent. A failure to mark it is logged
+pub async fn done(person_id: &str, feature: &str) {
+    if let Err(e) = atlas_shared::accounts::done(crate::db(), person_id, feature).await {
+        tracing::error!(person_id, feature, "couldn't mark the write done: {e}");
+    }
 }

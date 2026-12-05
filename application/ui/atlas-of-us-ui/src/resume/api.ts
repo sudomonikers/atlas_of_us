@@ -49,19 +49,19 @@ export interface Added {
 
 export const MAX_RESUME_MB = 20;
 
-export const getImport = () => request<Import>('GET', '/resume');
+export const getImport = () => request<Import>('GET', '/profile/resume');
 
 //sends the resume straight to the evidence bucket through a url the api presigns, then asks for it to be read
 export const importResume = async (file: File): Promise<Import> => {
-  const { upload_id, url } = await request<{ upload_id: string; url: string }>('POST', '/resume/uploads', { size: file.size });
+  const { upload_id, url } = await request<{ upload_id: string; url: string }>('POST', '/profile/resume/uploads', { size: file.size });
   const sent = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: file }).catch(() => undefined);
   if (!sent?.ok) throw new Error("I couldn't send your resume. Try again?");
-  return request<Import>('POST', '/resume/read', { upload_id, file_name: file.name });
+  return request<Import>('POST', '/profile/resume/read', { upload_id, file_name: file.name });
 };
 
 //adds what they chose, at the levels they chose, and the achievements they kept. An achievement is added with the
 //skills and topics it shows that they added
 export const confirmImport = (chosen: { index: number; rank: number }[], achievements: number[]) =>
-  request<Added>('POST', '/resume/confirm', { chosen, achievements });
+  request<Added>('POST', '/profile/resume/confirm', { chosen, achievements });
 
-export const discardImport = () => request<void>('DELETE', '/resume');
+export const discardImport = () => request<void>('DELETE', '/profile/resume');

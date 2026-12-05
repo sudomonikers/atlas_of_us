@@ -356,7 +356,7 @@ UNWIND [
 {}
 ] AS p
 MERGE (n:BodyPart {{fmaId: p.fmaId}})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.name = p.name,
     n.definition = p.definition,
     n.synonyms = p.synonyms,

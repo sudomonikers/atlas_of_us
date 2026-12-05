@@ -100,7 +100,7 @@ async fn work(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
     drop(rows);
 
     let listed = traits.iter().map(|t| format!("- {}: {}", t.name, t.description)).collect::<Vec<_>>().join("\n");
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 4000,
         "system": [{"type": "text", "text": PROMPT.replace("{traits}", &listed), "cache_control": {"type": "ephemeral"}}],

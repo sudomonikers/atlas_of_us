@@ -145,7 +145,7 @@ async fn work(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
         .collect::<Vec<_>>()
         .join("\n");
     let listed_demands = demands.iter().map(|d| format!("- {} ({})", d.name, d.group)).collect::<Vec<_>>().join("\n");
-    let input = invoke(graph, bedrock, model, json!({
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 8000,
         "system": [{"type": "text", "text": PROMPT.replace("{abilities}", &listed_abilities).replace("{demands}", &listed_demands), "cache_control": {"type": "ephemeral"}}],

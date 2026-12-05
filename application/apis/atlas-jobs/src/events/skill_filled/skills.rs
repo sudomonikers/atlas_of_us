@@ -152,7 +152,7 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
         return Ok(false);
     }
 
-    let named = generate(graph, bedrock, model, &skill).await?;
+    let named = generate(bedrock, model, &skill).await?;
     let ids = resolve(graph, bedrock, bus, &named).await;
     let prerequisites = keep(named.into_iter().filter_map(|p| {
         let id = ids.get(&p.skill.to_lowercase())?.clone();
@@ -174,8 +174,8 @@ async fn link(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &s
 }
 
 //one bedrock call that names the skills each level needs
-async fn generate(graph: &Graph, bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill) -> Result<Vec<LlmPrerequisite>, BoxError> {
-    let input = invoke(graph, bedrock, model, json!({
+async fn generate(bedrock: &aws_sdk_bedrockruntime::Client, model: &str, skill: &FilledSkill) -> Result<Vec<LlmPrerequisite>, BoxError> {
+    let input = invoke(bedrock, model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 8000,
         "system": [{"type": "text", "text": PREREQUISITES_PROMPT, "cache_control": {"type": "ephemeral"}}],

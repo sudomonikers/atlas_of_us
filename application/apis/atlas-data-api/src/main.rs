@@ -1,10 +1,12 @@
 //The Atlas data API at data.atlas-of-us.com: reference data and population statistics for organizations, over a
-//versioned REST API under /v1 and over MCP at /mcp, with an organization key on every call.
-//See documentation/architecture/data_api.md and documentation/architecture/ADRs/data_api.md
+//versioned REST API under /v1 and over MCP at /mcp, with an organization key on every call, and the organization
+//accounts the data site manages at /api/organizations, for people signed in.
+//See documentation/architecture/data_api.md and documentation/architecture/ADRs/hub_and_spokes.md
 mod failure;
 mod keys;
 mod lucene;
 mod mcp;
+mod organizations;
 mod reference;
 mod stats;
 
@@ -17,6 +19,7 @@ use axum::{
     response::Response,
     routing::get,
 };
+use atlas_shared::{auth::{Auth, SignedIn}, stripe::Stripe};
 use neo4rs::Graph;
 use tower_http::{
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, RequestId, SetRequestIdLayer},
@@ -28,6 +31,16 @@ use tracing::Span;
 pub struct AppState {
     pub graph: Graph,
     pub bedrock: aws_sdk_bedrockruntime::Client,
+    pub db: aws_sdk_dynamodb::Client, //organization accounts, keys and usage (atlas_shared::store)
+    pub auth: Auth, //checks the tokens people sign in to the data site with
+    pub stripe: Option<Stripe>, //organizations' billing. None when STRIPE_SECRET_KEY isn't set
+    pub site: String, //the data site, which Stripe sends owners back to
+}
+
+impl SignedIn for AppState {
+    fn auth(&self) -> &Auth {
+        &self.auth
+    }
 }
 
 #[tokio::main]
@@ -47,7 +60,17 @@ async fn main() {
         env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "neo".to_string()),
     ).unwrap();
     let aws = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-    let state = AppState { graph, bedrock: aws_sdk_bedrockruntime::Client::new(&aws) };
+    let db = atlas_shared::store::client(&aws);
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap();
+    let site = env::var("DATA_URL").unwrap_or_else(|_| "http://localhost:5176".to_string());
+    let state = AppState {
+        graph,
+        bedrock: aws_sdk_bedrockruntime::Client::new(&aws),
+        auth: Auth::from_env(http.clone(), db.clone()),
+        stripe: env::var("STRIPE_SECRET_KEY").ok().map(|key| Stripe::new(http, key, site.clone())),
+        db,
+        site,
+    };
 
     let v1 = Router::new()
         .route("/occupations", get(reference::search_occupations))
@@ -67,10 +90,15 @@ async fn main() {
         .route("/stats/abilities/{id}", get(stats::ability_spread))
         .route("/stats/organizations/{id}/skills", get(stats::organization_skills));
 
-    let app = Router::new()
+    //an organization key on every call to /v1 and /mcp
+    let keyed = Router::new()
         .nest("/v1", v1)
         .nest("/mcp", mcp::router(state.clone()))
-        .layer(middleware::from_fn_with_state(state.clone(), keys::authenticate))
+        .layer(middleware::from_fn_with_state(state.clone(), keys::authenticate));
+
+    let app = Router::new()
+        .merge(keyed)
+        .nest("/api/organizations", organizations::router())
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http()
             .make_span_with(request_span)

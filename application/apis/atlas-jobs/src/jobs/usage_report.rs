@@ -1,14 +1,15 @@
 //the hourly usage report of the data API (documentation/architecture/metering.md). An EventBridge schedule queues it
-//once an hour (infrastructure/data_api.tf). Each call an organization's key makes adds one to that key's Usage for the
-//hour; this sends each organization's finished, unreported hours to Stripe as one meter event each, then marks them
-//reported. Stripe adds up a month's events and bills the organization on its metered price. An hour that can't be sent
+//once an hour (infrastructure/data_api.tf). Each call an organization's key makes adds one to the organization's hour in
+//the atlas-usage table, indexed while it's unreported; this sends each finished, unreported hour to Stripe as one meter
+//event, then marks it reported. Stripe adds up a month's events and bills the organization on its metered price. An hour that can't be sent
 //stays unreported and goes on the next run.
 //Then it reads each billed organization's subscription from Stripe, and ends billing for one that's over, so the data
 //API stops answering its keys until its owner sets billing up again
 use std::env;
 
-use chrono::{DateTime, Utc};
-use neo4rs::{Graph, query};
+use atlas_shared::store::{self, Item, ORGANIZATION_ACCOUNTS, USAGE, condition_failed, now, s};
+use chrono::{DateTime, DurationRound, TimeDelta, Utc};
+use neo4rs::Graph;
 use serde::Deserialize;
 
 //the event name of the Stripe meter the metered price `api_calls` is billed on
@@ -20,28 +21,29 @@ const OLDEST_DAYS: i64 = 35;
 #[derive(Deserialize)]
 pub struct ReportJob {}
 
-//one organization's calls in one finished hour, across its keys
+//one organization's calls in one finished hour
 struct Hour {
     organization_id: String,
     customer: String,
     hour: DateTime<Utc>,
+    key: String, //the hour as it's kept, such as 2026-12-03T14:00:00Z
     calls: i64,
-    usage_ids: Vec<String>,
 }
 
-pub async fn run(graph: &Graph, _job: ReportJob) {
+pub async fn run(_graph: &Graph, _job: ReportJob) {
     let Ok(key) = env::var("STRIPE_SECRET_KEY") else {
         tracing::error!("the usage report needs STRIPE_SECRET_KEY");
         return;
     };
     let http = reqwest::Client::new();
-    report(graph, &http, &key).await;
-    check_subscriptions(graph, &http, &key).await;
+    let db = crate::db();
+    report(db, &http, &key).await;
+    check_subscriptions(db, &http, &key).await;
 }
 
 //sends every finished, unreported hour
-async fn report(graph: &Graph, http: &reqwest::Client, key: &str) {
-    let hours = match unreported(graph).await {
+async fn report(db: &aws_sdk_dynamodb::Client, http: &reqwest::Client, key: &str) {
+    let hours = match unreported(db).await {
         Ok(hours) => hours,
         Err(e) => return tracing::error!("couldn't read unreported usage: {e}"),
     };
@@ -53,7 +55,7 @@ async fn report(graph: &Graph, http: &reqwest::Client, key: &str) {
             continue;
         }
         match send(http, key, &hour).await {
-            Ok(()) => match mark_reported(graph, &hour.usage_ids).await {
+            Ok(()) => match mark_reported(db, &hour).await {
                 Ok(()) => sent += 1,
                 //sent but not marked: the next run sends it again, and Stripe drops it by its identifier
                 Err(e) => { tracing::error!(organization_id = hour.organization_id, "sent usage but couldn't mark it: {e}"); failed += 1 }
@@ -66,28 +68,24 @@ async fn report(graph: &Graph, http: &reqwest::Client, key: &str) {
 
 //every organization's finished hours that haven't been sent, oldest first. An organization without a Stripe customer
 //has had no calls answered, so it has none
-async fn unreported(graph: &Graph) -> Result<Vec<Hour>, neo4rs::Error> {
-    let mut rows = graph.execute(query("
-        MATCH (o:Organization)-[:HAD_USAGE]->(u:Usage)
-        WHERE u.reportedAt IS NULL AND u.hour < datetime.truncate('hour', datetime()) AND o.stripeCustomerId IS NOT NULL
-        WITH o, u.hour AS hour, sum(u.calls) AS calls, collect(u.id) AS ids
-        RETURN o.id AS organization_id, o.stripeCustomerId AS customer, toString(hour) AS hour, calls, ids
-        ORDER BY hour
-    ")).await?;
+async fn unreported(db: &aws_sdk_dynamodb::Client) -> Result<Vec<Hour>, atlas_shared::BoxError> {
+    let this_hour = Utc::now().duration_trunc(TimeDelta::hours(1))?.format("%Y-%m-%dT%H:00:00Z").to_string();
+    let found = store::query(db, USAGE, Some("unreported"), "#unreported = :yes AND #hour < :thisHour",
+        &[(":yes", s("yes")), (":thisHour", s(this_hour))], false).await?;
+    let mut customers = std::collections::HashMap::<String, Option<String>>::new();
     let mut hours = Vec::new();
-    while let Some(row) = rows.next().await? {
-        let hour: String = row.get("hour")?;
-        let Ok(hour) = hour.parse::<DateTime<Utc>>() else {
-            tracing::error!(hour, "a Usage hour that isn't a time");
+    for usage in found {
+        let (Some(organization_id), Some(key)) = (usage.str("organizationId"), usage.str("hour")) else { continue };
+        let Ok(hour) = key.parse::<DateTime<Utc>>() else {
+            tracing::error!(hour = key, "a usage hour that isn't a time");
             continue;
         };
-        hours.push(Hour {
-            organization_id: row.get("organization_id")?,
-            customer: row.get("customer")?,
-            hour,
-            calls: row.get("calls")?,
-            usage_ids: row.get("ids")?,
-        });
+        if !customers.contains_key(&organization_id) {
+            let account = store::get(db, ORGANIZATION_ACCOUNTS, &[("organizationId", s(organization_id.as_str()))]).await?;
+            customers.insert(organization_id.clone(), account.and_then(|a| a.str("stripeCustomerId")));
+        }
+        let Some(Some(customer)) = customers.get(&organization_id) else { continue };
+        hours.push(Hour { customer: customer.clone(), calls: usage.int("calls"), organization_id, hour, key });
     }
     Ok(hours)
 }
@@ -126,25 +124,12 @@ fn ended(status: Option<&str>) -> bool {
 
 //reads each billed organization's subscription, and ends billing for one that's over. Its customer stays, so setting
 //billing up again reuses it. A subscription Stripe can't be asked about now is left for the next run
-async fn check_subscriptions(graph: &Graph, http: &reqwest::Client, key: &str) {
-    let mut rows = match graph.execute(query("
-        MATCH (o:Organization) WHERE o.stripeSubscriptionId IS NOT NULL
-        RETURN o.id AS organization_id, o.stripeSubscriptionId AS subscription
-    ")).await {
-        Ok(rows) => rows,
+async fn check_subscriptions(db: &aws_sdk_dynamodb::Client, http: &reqwest::Client, key: &str) {
+    let accounts: Vec<Item> = match store::scan(db, ORGANIZATION_ACCOUNTS).await {
+        Ok(accounts) => accounts,
         Err(e) => return tracing::error!("couldn't read billed organizations: {e}"),
     };
-    let mut billed: Vec<(String, String)> = Vec::new();
-    loop {
-        match rows.next().await {
-            Ok(Some(row)) => match (row.get("organization_id"), row.get("subscription")) {
-                (Ok(organization), Ok(subscription)) => billed.push((organization, subscription)),
-                _ => tracing::error!("a billed organization without its ids"),
-            },
-            Ok(None) => break,
-            Err(e) => return tracing::error!("couldn't read billed organizations: {e}"),
-        }
-    }
+    let billed = accounts.iter().filter_map(|a| Some((a.str("organizationId")?, a.str("stripeSubscriptionId")?)));
     let mut ended_billing = 0;
     for (organization_id, subscription) in billed {
         let status = match subscription_status(http, key, &subscription).await {
@@ -154,13 +139,17 @@ async fn check_subscriptions(graph: &Graph, http: &reqwest::Client, key: &str) {
         if !ended(status.as_deref()) {
             continue;
         }
-        let ended_now = graph.run(query("
-            MATCH (o:Organization {id: $id, stripeSubscriptionId: $subscription})
-            REMOVE o.stripeSubscriptionId, o.stripeSubscriptionItemId
-        ").param("id", organization_id.as_str()).param("subscription", subscription.as_str())).await;
+        let ended_now = db.update_item().table_name(ORGANIZATION_ACCOUNTS).key("organizationId", s(organization_id.as_str()))
+            .update_expression("REMOVE #stripeSubscriptionId, #stripeSubscriptionItemId")
+            .condition_expression("#stripeSubscriptionId = :subscription")
+            .expression_attribute_names("#stripeSubscriptionId", "stripeSubscriptionId")
+            .expression_attribute_names("#stripeSubscriptionItemId", "stripeSubscriptionItemId")
+            .expression_attribute_values(":subscription", s(subscription.as_str()))
+            .send().await;
         match ended_now {
-            Ok(()) => { tracing::info!(organization_id, subscription, status, "ended billing"); ended_billing += 1 }
-            Err(e) => tracing::error!(organization_id, "couldn't end billing: {e}"),
+            Ok(_) => { tracing::info!(organization_id, subscription, status, "ended billing"); ended_billing += 1 }
+            Err(e) if condition_failed(&e) => {} //billing was set up again meanwhile
+            Err(e) => tracing::error!(organization_id, "couldn't end billing: {}", store::error(e)),
         }
     }
     tracing::info!(ended_billing, "subscriptions checked");
@@ -180,6 +169,15 @@ async fn subscription_status(http: &reqwest::Client, key: &str, id: &str) -> Res
     Ok(Some(res.json::<Subscription>().await.map_err(|e| e.to_string())?.status))
 }
 
-async fn mark_reported(graph: &Graph, ids: &[String]) -> Result<(), neo4rs::Error> {
-    graph.run(query("MATCH (u:Usage) WHERE u.id IN $ids SET u.reportedAt = datetime()").param("ids", ids.to_vec())).await
+//the hour, out of the unreported index
+async fn mark_reported(db: &aws_sdk_dynamodb::Client, hour: &Hour) -> Result<(), atlas_shared::BoxError> {
+    db.update_item().table_name(USAGE)
+        .key("organizationId", s(hour.organization_id.as_str()))
+        .key("hour", s(hour.key.as_str()))
+        .update_expression("SET #reportedAt = :now REMOVE #unreported")
+        .expression_attribute_names("#reportedAt", "reportedAt")
+        .expression_attribute_names("#unreported", "unreported")
+        .expression_attribute_values(":now", s(now()))
+        .send().await.map_err(store::error)?;
+    Ok(())
 }

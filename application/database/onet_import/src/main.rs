@@ -176,7 +176,7 @@ async fn run(data: &Path, seed: &Path) -> Result<(), BoxError> {
                 text(soc), text(&o.title), text(&o.description), titles.join(", "), vector.join(","), if i + 1 < chunk.len() { "," } else { "" }
             )?;
         }
-        writeln!(out, "] AS o\nMERGE (n:Occupation {{onetSoc: o.soc}})\nON CREATE SET n.id = randomUUID()\nSET n.title = o.title, n.description = o.description, n.alternateTitles = o.alternateTitles, n.vector = o.vector, n.status = 'ready';\n")?;
+        writeln!(out, "] AS o\nMERGE (n:Occupation {{onetSoc: o.soc}})\nON CREATE SET n:Atlas, n.id = randomUUID()\nSET n.title = o.title, n.description = o.description, n.alternateTitles = o.alternateTitles, n.vector = o.vector, n.status = 'ready';\n")?;
     }
     for chunk in takes.chunks(BATCH) {
         writeln!(out, "UNWIND [")?;
@@ -220,7 +220,7 @@ async fn run(data: &Path, seed: &Path) -> Result<(), BoxError> {
     for (i, d) in demands.iter().enumerate() {
         writeln!(out, "  {{onetId: {}, name: {}, group: {}}}{}", text(&d[0]), text(&d[2]), text(&d[3]), if i + 1 < demands.len() { "," } else { "" })?;
     }
-    writeln!(out, "] AS d\nMERGE (n:WorkDemand {{onetId: d.onetId}})\nON CREATE SET n.id = randomUUID()\nSET n.name = d.name, n.group = d.group;\n")?;
+    writeln!(out, "] AS d\nMERGE (n:WorkDemand {{onetId: d.onetId}})\nON CREATE SET n:Atlas, n.id = randomUUID()\nSET n.name = d.name, n.group = d.group;\n")?;
     writeln!(out, "MATCH (:WorkDemand)-[r:STRAINS]->()\nDELETE r;\n")?;
     for (kind, label, key) in [("function", "BodyFunction", "code"), ("part", "BodyPart", "fmaId")] {
         let rows: Vec<_> = strains.iter().filter(|(_, row)| row[1] == kind).collect();

@@ -1,6 +1,6 @@
 import { request } from '../api';
 
-//GET /api/occupations/..., see application/apis/atlas-api/src/domains/occupations
+//GET /api/atlas/occupations/... and /api/profile/occupations/closest, see application/apis/atlas-api/src/occupations
 
 export interface OccupationRef {
   id: string;
@@ -85,16 +85,16 @@ export interface Occupation {
   coverage: number | null;
 }
 
-export const searchOccupations = (q: string) => request<OccupationRef[]>('GET', `/occupations/search?q=${encodeURIComponent(q)}`);
-export const getClosest = () => request<Closest>('GET', '/occupations/closest');
+export const searchOccupations = (q: string) => request<OccupationRef[]>('GET', `/atlas/occupations/search?q=${encodeURIComponent(q)}`);
+export const getClosest = () => request<Closest>('GET', '/profile/occupations/closest');
 //what came of asking for an occupation we don't have (POST /api/occupations)
 export type AskOutcome =
   | { outcome: 'created' | 'existing'; occupation: OccupationRef }
   | { outcome: 'not_an_occupation'; kind: string; name: string }
   | { outcome: 'rejected'; reason: string };
 
-export const askForOccupation = (query: string) => request<AskOutcome>('POST', '/occupations', { query });
-export const getOccupation = (id: string) => request<Occupation>('GET', `/occupations/${encodeURIComponent(id)}`);
+export const askForOccupation = (query: string) => request<AskOutcome>('POST', '/atlas/occupations', { query });
+export const getOccupation = (id: string) => request<Occupation>('GET', `/atlas/occupations/${encodeURIComponent(id)}`);
 
 export const BLOOM_LEVELS = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 export const DREYFUS_LEVELS = ['Novice', 'Advanced Beginner', 'Competent', 'Proficient', 'Expert'];

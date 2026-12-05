@@ -103,6 +103,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-bedrockruntime",
  "aws-sdk-cognitoidentityprovider",
+ "aws-sdk-dynamodb",
  "aws-sdk-eventbridge",
  "aws-sdk-lambda",
  "aws-sdk-pinpointsmsvoicev2",
@@ -111,7 +112,6 @@ dependencies = [
  "axum",
  "chrono",
  "futures",
- "jsonwebtoken",
  "lambda_http",
  "mail-builder",
  "mail-parser",
@@ -136,13 +136,17 @@ version = "0.1.0"
 dependencies = [
  "aws-config",
  "aws-sdk-bedrockruntime",
+ "aws-sdk-dynamodb",
  "aws-sdk-eventbridge",
  "aws-sdk-s3",
+ "axum",
  "chrono",
+ "jsonwebtoken",
  "neo4rs",
  "reqwest",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -277,6 +281,31 @@ dependencies = [
  "fastrand",
  "regex-lite",
  "tracing",
+]
+
+[[package]]
+name = "aws-sdk-dynamodb"
+version = "1.141.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "813b99cf27e4f4f07395e4abdc7e53a9a745f70c01aeeadfdad902cba6fd4e52"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json 0.65.1",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema 1.2.0",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "http 1.5.0",
+ "regex-lite",
+ "tracing",
+ "url",
 ]
 
 [[package]]

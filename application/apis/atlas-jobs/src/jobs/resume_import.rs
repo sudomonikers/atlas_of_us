@@ -13,7 +13,7 @@ use tokio::{sync::Semaphore, task::JoinSet};
 use tracing::Instrument;
 
 use crate::bedrock::{BoxError, invoke};
-use crate::jobs::failed_query;
+use crate::jobs::failed;
 
 #[derive(Deserialize)]
 pub struct ImportJob {
@@ -129,10 +129,7 @@ pub async fn run(graph: &Graph, job: ImportJob) {
             Ok(found) => tracing::info!(found, "read the resume"),
             Err(e) => {
                 tracing::error!("couldn't read the resume: {e}");
-                let failed = graph.run(query(&failed_query("resumeImport")).param("personId", job.person_id.as_str())).await;
-                if let Err(e) = failed {
-                    tracing::error!("couldn't mark the import failed: {e}");
-                }
+                failed(&job.person_id, "resumeImport").await;
             }
         }
         tracing::info!(ok = read.is_ok(), latency_ms = started.elapsed().as_millis() as u64, "finished");
@@ -163,7 +160,7 @@ async fn read(graph: &Graph, job: &ImportJob) -> Result<usize, BoxError> {
     let config = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
     let bedrock = aws_sdk_bedrockruntime::Client::new(&config);
     let model = env::var("BEDROCK_MODEL_ID")?;
-    let input = invoke(graph, &bedrock, &model, json!({
+    let input = invoke(&bedrock, &model, json!({
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 16000,
         //the same resume reads the same way each time, so reading it again finds the same skills and topics

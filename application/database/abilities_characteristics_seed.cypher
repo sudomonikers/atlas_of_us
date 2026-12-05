@@ -49,7 +49,7 @@ UNWIND [
     choices: ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"] }
 ] AS c
 MERGE (n:Characteristic {name: c.name})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.order = c.order,
     n.question = c.question,
     n.choices = c.choices;

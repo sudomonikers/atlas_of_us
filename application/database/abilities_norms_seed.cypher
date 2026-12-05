@@ -292,7 +292,7 @@ UNWIND [
     source: "Made for the Atlas. Compared with Atlas users who've taken it, once enough people of your age have." }
 ] AS m
 MERGE (n:Measurement {name: m.name})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Instrument, n.id = randomUUID()
 SET n.unit = m.unit,
     n.better = m.better,
     n.group = m.group,
@@ -1664,7 +1664,7 @@ UNWIND [
     values: [81.0, 87.0, 95.0, 121.0, 138.0, 150.0, 194.0, 199.0, 296.0] }
 ] AS norm
 MATCH (m:Measurement {name: norm.measurement})
-CREATE (m)-[:HAS_NORM]->(:MeasurementNorm {
+CREATE (m)-[:HAS_NORM]->(:MeasurementNorm:Instrument {
   sex: norm.sex, ageFrom: norm.ageFrom, ageTo: norm.ageTo,
   percentiles: norm.percentiles, values: norm.values
 });

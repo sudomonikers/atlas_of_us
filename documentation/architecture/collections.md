@@ -10,8 +10,8 @@ know. The first they get right is the level of the topic they're placed at, the 
 | Piece | Where | What it does |
 |---|---|---|
 | UI | `application/ui/atlas-of-us-ui/src/topics/collections/` | The Collections view, each collection's progress, and the board that asks the questions full screen in the collection's scene. My Knowledge links to it |
-| Collections API | `application/apis/atlas-api/src/domains/topics/collections.rs` | Every collection with how far through it the person is, and a collection's topics in order with whether they know each, at `/api/collections` |
-| Questions API | `application/apis/atlas-api/src/domains/topics/quiz.rs` | Any topic's next question, and answering it, at `/api/topics` |
+| Collections API | `application/apis/atlas-api/src/topics/collections.rs` | Every collection with how far through it the person is, and a collection's topics in order with whether they know each, at `/api/instrument/collections` |
+| Questions API | `application/apis/atlas-api/src/topics/quiz.rs` | Any topic's next question, and answering it |
 | Lists | `application/database/topics_import/lists/` | A collection's topic names, which the topics import asks the API for |
 | Seeds | `application/database/collections/` | Each collection, its topics in order, and the questions about each |
 

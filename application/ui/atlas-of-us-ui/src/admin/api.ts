@@ -49,23 +49,9 @@ export interface Email {
 }
 
 //newest first
-export const listEmails = () => request<EmailSummary[]>('GET', '/admin/emails');
+export const listEmails = () => request<EmailSummary[]>('GET', '/operations/admin/emails');
 
-export const getEmail = (id: string) => request<Email>('GET', `/admin/emails/${encodeURIComponent(id)}`);
+export const getEmail = (id: string) => request<Email>('GET', `/operations/admin/emails/${encodeURIComponent(id)}`);
 
 export const replyToEmail = (id: string, body: string) =>
-  request<Reply>('POST', `/admin/emails/${encodeURIComponent(id)}/reply`, { body });
-
-//an organization waiting for its data API account to be approved (documentation/architecture/data_api.md)
-export interface WaitingOrganization {
-  id: string;
-  name: string;
-  requested_at: string | null;
-  owner: string | null; //the name of whoever asked
-  owner_email: string | null;
-  worked_there: number; //how many people in the Atlas have worked there
-}
-
-export const listWaitingOrganizations = () => request<WaitingOrganization[]>('GET', '/organizations/pending');
-export const decideOrganization = (id: string, approve: boolean) =>
-  request<void>('POST', `/organizations/${id}/${approve ? 'approve' : 'decline'}`);
+  request<Reply>('POST', `/operations/admin/emails/${encodeURIComponent(id)}/reply`, { body });

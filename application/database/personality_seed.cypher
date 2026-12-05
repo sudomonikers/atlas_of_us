@@ -107,6 +107,6 @@ UNWIND [
 
 ] AS t
 MERGE (n:PersonalityTrait {name: t.name})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.description = t.description;
 

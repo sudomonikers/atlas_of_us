@@ -68,7 +68,7 @@ UNWIND [
 
 ] AS d
 MERGE (n:PersonalityDomain {key: d.key})
-SET n.name = d.name, n.order = d.order, n.overview = d.overview,
+SET n:Atlas, n.name = d.name, n.order = d.order, n.overview = d.overview,
     n.highGood = d.highGood, n.lowGood = d.lowGood, n.highWatch = d.highWatch, n.lowWatch = d.lowWatch;
 
 // facets belong to the domain in their description prefix, e.g. "openness facet: ..."

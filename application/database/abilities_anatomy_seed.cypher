@@ -3530,7 +3530,7 @@ UNWIND [
   { fmaId: "FMA9991", name: "Eighth thoracic vertebra", definition: null, synonyms: ["Eighth dorsal vertebra", "T8 vertebra"], elements: ["FJ3174"], major: true }
 ] AS p
 MERGE (n:BodyPart {fmaId: p.fmaId})
-ON CREATE SET n.id = randomUUID()
+ON CREATE SET n:Atlas, n.id = randomUUID()
 SET n.name = p.name,
     n.definition = p.definition,
     n.synonyms = p.synonyms,

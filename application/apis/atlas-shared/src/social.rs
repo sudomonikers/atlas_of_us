@@ -127,6 +127,21 @@ pub fn organization_key(name: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
 
+//the id of the Organization a name resolves to by its key, made when there's none, as whoever records it names it. None
+//for a name with no key. Every crate that names an organization finds it here, so each exists once
+pub async fn resolve_organization(graph: &neo4rs::Graph, name: &str) -> Result<Option<String>, neo4rs::Error> {
+    let Some(key) = organization_key(name) else { return Ok(None) };
+    let mut rows = graph.execute(neo4rs::query("
+        MERGE (o:Organization {key: $key})
+          ON CREATE SET o:Atlas, o.id = randomUUID(), o.name = $name, o.createdAt = datetime()
+        RETURN o.id AS id
+    ").param("key", key).param("name", name.trim())).await?;
+    match rows.next().await? {
+        Some(row) => Ok(Some(row.get("id")?)),
+        None => Ok(None),
+    }
+}
+
 //whether a character belongs in a name: a letter in any script, an accent written as its own character, a space, or a
 //hyphen, apostrophe, period or comma
 fn in_name(c: char) -> bool {
