@@ -24,7 +24,7 @@ resource "aws_dynamodb_table" "operational" {
 
   # every attribute a key or an index is on, once each
   dynamic "attribute" {
-    for_each = { for a in concat(each.value.key, flatten(values(lookup(each.value, "indexes", {})))) : a[0] => a[1]... }
+    for_each = { for a in concat(each.value.key, [for index in values(lookup(each.value, "indexes", {})) : index]...) : a[0] => a[1]... }
     content {
       name = attribute.key
       type = attribute.value[0]
@@ -113,5 +113,22 @@ resource "aws_iam_role_policy" "data_api_dynamodb" {
         Resource = local.dynamodb_arns["atlas-accounts"]
       },
     ]
+  })
+}
+
+# atlas-business-api and atlas-soulmates-api: reading accounts to find who's signed in
+resource "aws_iam_role_policy" "spoke_api_dynamodb" {
+  for_each = { business = aws_iam_role.business_api.id, soulmates = aws_iam_role.soulmates_api.id }
+
+  name = "atlas-${each.key}-api-dynamodb"
+  role = each.value
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = local.dynamodb_read
+      Resource = local.dynamodb_arns["atlas-accounts"]
+    }]
   })
 }

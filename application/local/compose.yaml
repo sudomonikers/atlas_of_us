@@ -1,5 +1,6 @@
 # The Atlas on a laptop: Neo4j, DynamoDB Local holding the operational records, SeaweedFS holding the evidence bucket,
-# and atlas-api, atlas-jobs and atlas-data-api, from one image built from apis/. See README.md.
+# and atlas-api, atlas-jobs and the spokes' apis (atlas-data-api, atlas-business-api and atlas-soulmates-api), from one
+# image built from apis/. See README.md.
 #
 # Every service shares the network of `net`, which publishes the ports, so inside the containers localhost is the same
 # as on the laptop: one apis/atlas-api/.env works in both, and the evidence links the api signs open in a browser.
@@ -14,6 +15,8 @@ services:
       - "3000:3000" # atlas-api
       - "3001:3001" # atlas-jobs
       - "3020:3020" # atlas-data-api
+      - "3030:3030" # atlas-business-api
+      - "3040:3040" # atlas-soulmates-api
       - "7474:7474" # neo4j browser
       - "7687:7687" # neo4j bolt
       - "8000:8000" # dynamodb
@@ -185,6 +188,30 @@ services:
     environment:
       <<: *aws
       PORT: "3020"
+    volumes: *aws-volumes
+    depends_on: *stores
+
+  business-api:
+    image: atlas-apis
+    pull_policy: never
+    command: /apps/atlas-business-api
+    network_mode: service:net
+    env_file: ../apis/atlas-api/.env
+    environment:
+      <<: *aws
+      PORT: "3030"
+    volumes: *aws-volumes
+    depends_on: *stores
+
+  soulmates-api:
+    image: atlas-apis
+    pull_policy: never
+    command: /apps/atlas-soulmates-api
+    network_mode: service:net
+    env_file: ../apis/atlas-api/.env
+    environment:
+      <<: *aws
+      PORT: "3040"
     volumes: *aws-volumes
     depends_on: *stores
 

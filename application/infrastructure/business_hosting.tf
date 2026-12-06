@@ -1,10 +1,111 @@
-# The business site, business.atlas-of-us.com (application/ui/atlas-business-ui). It's served like the main site: its
-# own bucket behind its own CloudFront, which sends /api/* to the same API lambda, so it uses the same accounts with no
+# The business spoke: the business site, business.atlas-of-us.com (application/ui/atlas-business-ui), and its API
+# (apis/atlas-business-api), the spoke's own logic for putting a person's map to work. One CloudFront serves them: the site from its own
+# bucket, /api/business from the business API, and the rest of /api from atlas-api, so it uses the same accounts with no
 # CORS. The main site's certificate covers it (*.atlas-of-us.com), and its WAF and SPA rewrite are shared.
+# Terraform creates the business API's function from a placeholder and then ignores its code. Real code ships with
+# apis/atlas-business-api/deploy.sh.
 
 locals {
+  business_api_name    = "atlas-business-api"
   business_name        = "business.${local.website_name}"
   business_bucket_name = "atlas-of-us-business-site"
+}
+
+###THE BUSINESS API
+resource "aws_lambda_function" "business_api" {
+  function_name = local.business_api_name
+  role          = aws_iam_role.business_api.arn
+  runtime       = "provided.al2023"
+  handler       = "bootstrap"
+  architectures = ["arm64"]
+  filename      = data.archive_file.business_api_placeholder.output_path
+  memory_size   = 512
+  timeout       = 30
+
+  environment {
+    variables = merge(
+      # the graph, from the same SSM parameters as the api
+      { for name, param in data.aws_ssm_parameter.api : name => param.value if startswith(name, "NEO4J_") },
+      {
+        BUSINESS_URL = "https://${local.business_name}"
+        # cognito.tf: checking the tokens people sign in to the business site with
+        COGNITO_USER_POOL_ID = aws_cognito_user_pool.accounts.id
+        COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.api.id
+      },
+    )
+  }
+
+  # code is deployed outside terraform, don't roll it back to the placeholder
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.business_api]
+}
+
+data "archive_file" "business_api_placeholder" {
+  type        = "zip"
+  output_path = "${path.module}/.build/business_api_placeholder.zip"
+
+  source {
+    filename = "bootstrap"
+    content  = "#!/bin/sh\necho 'placeholder, run apis/atlas-business-api/deploy.sh' >&2\nexit 1\n"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "business_api" {
+  name              = "/aws/lambda/${local.business_api_name}"
+  retention_in_days = 14
+}
+
+resource "aws_iam_role" "business_api" {
+  name = "${local.business_api_name}-lambda"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "business_api_logs" {
+  role       = aws_iam_role.business_api.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# only CloudFront can call it, signed with origin access control
+resource "aws_lambda_function_url" "business_api" {
+  function_name      = aws_lambda_function.business_api.function_name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_cloudfront_origin_access_control" "business_api" {
+  name                              = "${local.business_api_name}-url"
+  description                       = "cloudfront signs its requests to the business api function URL"
+  origin_access_control_origin_type = "lambda"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_lambda_permission" "business_api_url" {
+  statement_id           = "AllowCloudFrontFunctionUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.business_api.function_name
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = aws_cloudfront_distribution.business.arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "business_api_invoke" {
+  statement_id             = "AllowCloudFrontInvokeViaFunctionUrl"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.business_api.function_name
+  principal                = "cloudfront.amazonaws.com"
+  source_arn               = aws_cloudfront_distribution.business.arn
+  invoked_via_function_url = true
 }
 
 ###S3 BUCKET
@@ -73,7 +174,21 @@ resource "aws_cloudfront_distribution" "business" {
     }
   }
 
-  # the API lambda, signed by the same origin access control as the main site's
+  origin {
+    domain_name              = split("/", aws_lambda_function_url.business_api.function_url)[2]
+    origin_id                = "business-api-lambda-origin"
+    origin_access_control_id = aws_cloudfront_origin_access_control.business_api.id
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 30
+    }
+  }
+
+  # atlas-api, signed by the same origin access control as the main site's
   origin {
     domain_name              = split("/", aws_lambda_function_url.api.function_url)[2]
     origin_id                = "api-lambda-origin"
@@ -102,6 +217,19 @@ resource "aws_cloudfront_distribution" "business" {
     }
   }
 
+  # the site's calls to the business API, which send their own token and body hash, as the main site's do
+  ordered_cache_behavior {
+    path_pattern             = "/api/business*"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "business-api-lambda-origin"
+    viewer_protocol_policy   = "redirect-to-https"
+    compress                 = true
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+  }
+
+  # everything else under /api, signing in included, at atlas-api
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]

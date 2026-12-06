@@ -2,7 +2,8 @@
 
 The business site, business.atlas-of-us.com: the occupations a person is closest to, and how far they are from any of
 them (`documentation/architecture/occupations.md`). It's a React and Vite app, like atlas-of-us-ui, with its own
-professional look in the Atlas palette. It calls the same atlas-api at `/api`, with the same accounts.
+professional look in the Atlas palette. It calls atlas-business-api at `/api/business`, and the same atlas-api as
+atlas-of-us.com for the rest of `/api`, with the same accounts.
 
 ## Running it
 
@@ -11,12 +12,9 @@ npm install
 npm run dev
 ```
 
-It serves on port 5175 and sends `/api` to the atlas-api on port 3000. `ATLAS_API` sends it to another, such as a
-second copy on 3001:
-
-```sh
-ATLAS_API=http://localhost:3001 npm run dev
-```
+It serves on port 5175, and sends `/api/business` to the atlas-business-api on port 3030 and the rest of `/api` to the
+atlas-api on port 3000, as the local stack runs them (`application/local`). `BUSINESS_API` and `ATLAS_API` send them
+elsewhere.
 
 ## Deploying it
 The bucket and CloudFront are in `application/infrastructure/business_hosting.tf`. Once they're applied:

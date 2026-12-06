@@ -20,13 +20,13 @@ The hub is what maps a person:
 - **atlas-shared**, the code more than one of the APIs and atlas-jobs run: the resolvers that keep each skill, topic, occupation and organization existing once, publishing events, the operational records, checking who's signed in, and Stripe.
 
 ## The Spokes
-Each spoke has a site and, once it has logic of its own, an API of its own. A spoke reads the graph directly, writes the records it owns, writes the model only through atlas-shared's resolvers, and reacts to the hub's events.
+Each spoke has a site and an API of its own, at `/api/<spoke>` on its site. A spoke reads the graph directly, writes the records it owns, writes the model only through atlas-shared's resolvers, and reacts to the hub's events.
 
 | Spoke | Site | API |
 |---|---|---|
 | Data | data.atlas-of-us.com (`application/ui/atlas-data-ui`), where organizations manage their accounts on the data API | `atlas-data-api`, serving reference data and population statistics to organizations, and the data site |
-| Business | business.atlas-of-us.com (`application/ui/atlas-business-ui`), which puts the map to work, starting with occupations (see `../occupations.md`) | atlas-api's occupations |
-| Soulmates | soulmates.atlas-of-us.com (`application/ui/atlas-soulmates-ui`), which matches each person with the one person who fits them | atlas-api's profile |
+| Business | business.atlas-of-us.com (`application/ui/atlas-business-ui`), which puts the map to work, starting with occupations (see `../occupations.md`) | `atlas-business-api`, with the occupations it shows from atlas-api |
+| Soulmates | soulmates.atlas-of-us.com (`application/ui/atlas-soulmates-ui`), which matches each person with the one person who fits them | `atlas-soulmates-api`, with the profile it reads from atlas-api |
 
 ## How It Runs
 
@@ -34,7 +34,7 @@ Each spoke has a site and, once it has logic of its own, an API of its own. A sp
 Each site is a React app in its own S3 bucket behind its own CloudFront distribution, all sharing one WAF and one certificate. The sites are strictly a presentation layer with all business logic handled in the APIs. Each distribution sends `/api/auth` to atlas-api, so every site signs people in with the same accounts, and sends its other API paths to the API that serves it.
 
 ### The APIs
-atlas-api and atlas-data-api each run as a Lambda behind its function URL, which only CloudFront can call, signing each request. Accounts live in an Amazon Cognito user pool: atlas-api signs people in, and every API checks the access tokens it issues.
+atlas-api and each spoke's API run as a Lambda behind its function URL, which only CloudFront can call, signing each request. Accounts live in an Amazon Cognito user pool: atlas-api signs people in, and every API checks the access tokens it issues.
 
 ### The worker and events
 atlas-jobs runs as a Lambda. atlas-api invokes it with a job, an EventBridge rule invokes it with each event a module reacts to (see `../events.md`), and EventBridge schedules invoke it for work on a timer. Failed invocations are parked in a queue.

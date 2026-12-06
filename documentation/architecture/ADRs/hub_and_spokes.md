@@ -2,7 +2,8 @@
 
 **Status:** Accepted, 4 Dec 2026
 **Where it lives:** `application/apis/atlas-shared/src/` (`auth`, `store`, `accounts`, `stripe`),
-`application/apis/atlas-data-api/src/organizations/`, `application/ui/atlas-data-ui/`,
+`application/apis/atlas-data-api/src/organizations/`, `application/apis/atlas-business-api/`,
+`application/apis/atlas-soulmates-api/`, `application/ui/atlas-data-ui/`,
 `application/infrastructure/dynamodb.tf` and `dynamodb_tables.json`, `application/infrastructure/data_api.tf`, and the
 migrations `034_graph_parts.cypher`, `035_operational_records.py` and `036_operational_records_cleanup.cypher` in
 `application/database/migrations/`
@@ -39,10 +40,12 @@ easiest to put it:
 | Spoke | Site | API |
 |---|---|---|
 | Data | data.atlas-of-us.com (`atlas-data-ui`) | `atlas-data-api`: `/v1` and `/mcp` for organization keys, `/api` for the site |
-| Business | business.atlas-of-us.com (`atlas-business-ui`) | atlas-api's occupations until business has logic of its own |
-| Soulmates | soulmates.atlas-of-us.com (`atlas-soulmates-ui`) | atlas-api's profile until matching is built |
+| Business | business.atlas-of-us.com (`atlas-business-ui`) | `atlas-business-api` at `/api/business` |
+| Soulmates | soulmates.atlas-of-us.com (`atlas-soulmates-ui`) | `atlas-soulmates-api` at `/api/soulmates` |
 
-A spoke gets an API of its own with its first logic that the hub doesn't run. Until then its site calls the hub's API.
+**Every spoke has an API of its own,** at `/api/<spoke>` on its site, where the spoke's logic goes. Its site's other
+calls go to atlas-api: signing in, and what the hub serves, such as the occupations the business site shows and the
+profile the soulmates site reads.
 
 **What a spoke may do:**
 
@@ -159,12 +162,14 @@ Records about running the Atlas live in DynamoDB tables, on demand, defined once
 - **A spoke's queries depend on the graph's shape,** which a change to the data model has to keep in step.
 
 ## Moving over
-1. **The DynamoDB tables are created** (`dynamodb.tf`), with the roles' access to them and the data site's bucket and
-   distribution (`data_api.tf`).
+1. **The DynamoDB tables are created** (`dynamodb.tf`), with the roles' access to them, the data site's bucket and
+   distribution (`data_api.tf`), and the business and soulmates APIs' Lambdas (`business_hosting.tf`,
+   `soulmates_hosting.tf`).
 2. **`034_graph_parts.cypher`** gives every node its part, copies the contact details imported for people without an
    account onto their Person, and removes the orphaned `Thought` nodes. The running code reads none of these, so it runs
    before the deploy.
 3. **`035_operational_records.py`** copies the accounts and operational records from the graph into the tables.
-4. **The new code is deployed:** atlas-api, atlas-jobs and atlas-data-api, then the sites, with atlas-data-ui new.
+4. **The new code is deployed:** atlas-api, atlas-jobs and the spokes' APIs, with atlas-business-api and
+   atlas-soulmates-api new, then the sites, with atlas-data-ui new.
 5. **`036_operational_records_cleanup.cypher`** removes the operational nodes, the account properties, `MEMBER_OF`
    and their constraints from the graph.

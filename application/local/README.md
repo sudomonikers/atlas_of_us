@@ -7,12 +7,15 @@ Everything the Atlas runs on, in docker compose, from this checkout:
 | `api` | atlas-api | 3000 |
 | `jobs` | atlas-jobs, taking jobs at `/jobs` and events at `/events` | 3001 |
 | `data-api` | atlas-data-api | 3020 |
+| `business-api` | atlas-business-api | 3030 |
+| `soulmates-api` | atlas-soulmates-api | 3040 |
 | `neo4j` | Neo4j, holding the `atlas` database (`neo4j` / `atlas-local`) | 7474, 7687 |
 | `dynamodb` | DynamoDB Local, holding the operational records in the tables of `infrastructure/dynamodb_tables.json` | 8000 |
 | `s3` | SeaweedFS, an S3-compatible store holding the evidence bucket | 9000 |
 
-The sites run with `npm run dev` in `ui/atlas-of-us-ui` (5173) and `ui/atlas-business-ui` (5175), against the api on
-port 3000, and in `ui/atlas-data-ui` (5176), against the api for signing in and the data api for the rest.
+The sites run with `npm run dev`: `ui/atlas-of-us-ui` (5173) against the api, and each spoke's site against the api for
+signing in and its own api: `ui/atlas-business-ui` (5175), `ui/atlas-data-ui` (5176) and `ui/atlas-soulmates-ui`
+(5177).
 
 Every service shares one network, so `localhost` inside the containers is the same as on the laptop, and
 `apis/atlas-api/.env` sets up the apis both in docker and with `cargo run`. Production's settings are in

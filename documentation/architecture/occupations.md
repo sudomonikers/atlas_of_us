@@ -80,8 +80,9 @@ alone, as where a person stands on an ability comes from their readings alone, w
 
 ## The business site
 The business site is a second web app beside atlas-of-us.com, with its own professional look. It's served the same
-way, from its own bucket behind its own CloudFront, which sends `/api/*` to the same API. So it has the same accounts,
-and people log in with the same phone and password. Its login is kept for that site. What a person knows and can do
+way, from its own bucket behind its own CloudFront, which sends `/api/business` to atlas-business-api and the rest of
+`/api` to atlas-api, where the occupations are. So it has the same accounts, and people log in with the same phone and
+password. Its login is kept for that site. What a person knows and can do
 is added on atlas-of-us.com, and the business site links there for it.
 
 ## Events

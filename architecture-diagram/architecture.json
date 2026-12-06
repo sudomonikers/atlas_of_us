@@ -2,7 +2,7 @@
  "schema": 1,
  "title": "Atlas of Us",
  "subtitle": "Serverless on AWS: a hub and its spokes. Four React sites, two Rust APIs, an event-driven job worker, Neo4j, DynamoDB and Bedrock",
- "summary": "A hub and its spokes. The hub maps who a person is: the main Atlas site, atlas-api, the atlas-jobs worker and one Neo4j graph, whose nodes are labeled Atlas, Profile or Instrument. The spokes put that map to work: the data site and atlas-data-api for organizations, and the business and soulmates sites, which use atlas-api until they have logic of their own. Every site is served from S3 through CloudFront and signs people in through atlas-api with Cognito. Operational records (accounts, keys, codes, usage) live in DynamoDB. Slow work runs in atlas-jobs, invoked with a job or by an EventBridge rule per module. Claude on Bedrock screens names, writes content and reads uploads; Stripe sells credits and bills organizations; SES and End User Messaging handle email and SMS codes.",
+ "summary": "A hub and its spokes. The hub maps who a person is: the main Atlas site, atlas-api, the atlas-jobs worker and one Neo4j graph, whose nodes are labeled Atlas, Profile or Instrument. The spokes put that map to work: the data site and atlas-data-api for organizations, and the business and soulmates sites, each with an API of its own at /api/<spoke> beside the hub's. Every site is served from S3 through CloudFront and signs people in through atlas-api with Cognito. Operational records (accounts, keys, codes, usage) live in DynamoDB. Slow work runs in atlas-jobs, invoked with a job or by an EventBridge rule per module. Claude on Bedrock screens names, writes content and reads uploads; Stripe sells credits and bills organizations; SES and End User Messaging handle email and SMS codes.",
  "source": {
   "url": "https://github.com/sudomonikers/atlas_of_us",
   "ref": "main",
@@ -251,7 +251,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 11,
+     "line": 112,
      "match": "resource \"aws_s3_bucket\" \"business\" {"
     },
     {
@@ -294,7 +294,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 11,
+     "line": 112,
      "match": "resource \"aws_s3_bucket\" \"soulmates\" {"
     },
     {
@@ -492,7 +492,7 @@
     "occupations"
    ],
    "kind": "aws_cloudfront_distribution",
-   "description": "CloudFront for business.atlas-of-us.com: the business app from S3 and /api/* to the same API.",
+   "description": "CloudFront for business.atlas-of-us.com: the business app from S3, /api/business to atlas-business-api and the rest of /api/* to atlas-api.",
    "resources": [
     "aws_cloudfront_distribution.business",
     "aws_cloudfront_origin_access_identity.business",
@@ -501,7 +501,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 50,
+     "line": 151,
      "match": "resource \"aws_cloudfront_distribution\" \"business\" {"
     }
    ]
@@ -514,7 +514,7 @@
     "profiles"
    ],
    "kind": "aws_cloudfront_distribution",
-   "description": "CloudFront for soulmates.atlas-of-us.com: the soulmates app from S3 and /api/* to the same API.",
+   "description": "CloudFront for soulmates.atlas-of-us.com: the soulmates app from S3, /api/soulmates to atlas-soulmates-api and the rest of /api/* to atlas-api.",
    "resources": [
     "aws_cloudfront_distribution.soulmates",
     "aws_cloudfront_origin_access_identity.soulmates",
@@ -523,7 +523,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 50,
+     "line": 151,
      "match": "resource \"aws_cloudfront_distribution\" \"soulmates\" {"
     }
    ]
@@ -1018,6 +1018,88 @@
     "aws_iam_role.data_api",
     "aws_iam_role_policy.data_api",
     "aws_cloudwatch_log_group.data_api"
+   ]
+  },
+  {
+   "id": "business-api",
+   "label": "atlas-business-api",
+   "layer": "api",
+   "domains": [
+    "occupations"
+   ],
+   "kind": "aws_lambda_function",
+   "kindLabel": "Lambda (Rust, axum)",
+   "description": "The business spoke's API at /api/business, for putting a person's map to work. Only CloudFront can call its function URL.",
+   "evidence": [
+    {
+     "file": "application/infrastructure/business_hosting.tf",
+     "line": 15,
+     "match": "resource \"aws_lambda_function\" \"business_api\" {"
+    },
+    {
+     "file": "application/apis/atlas-business-api/src/main.rs",
+     "line": 61,
+     "match": ".route(\"/api/business\", get(health_check))"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "readme-business-api"
+    },
+    {
+     "doc": "adr-hub-and-spokes"
+    }
+   ],
+   "resources": [
+    "aws_lambda_function.business_api",
+    "aws_lambda_function_url.business_api",
+    "aws_lambda_permission.business_api_url",
+    "aws_lambda_permission.business_api_invoke",
+    "aws_iam_role.business_api",
+    "aws_cloudwatch_log_group.business_api",
+    "aws_cloudfront_origin_access_control.business_api",
+    "aws_iam_role_policy.spoke_api_dynamodb"
+   ]
+  },
+  {
+   "id": "soulmates-api",
+   "label": "atlas-soulmates-api",
+   "layer": "api",
+   "domains": [
+    "profiles"
+   ],
+   "kind": "aws_lambda_function",
+   "kindLabel": "Lambda (Rust, axum)",
+   "description": "The soulmates spoke's API at /api/soulmates, for matching each person with the one person who fits them. Only CloudFront can call its function URL.",
+   "evidence": [
+    {
+     "file": "application/infrastructure/soulmates_hosting.tf",
+     "line": 15,
+     "match": "resource \"aws_lambda_function\" \"soulmates_api\" {"
+    },
+    {
+     "file": "application/apis/atlas-soulmates-api/src/main.rs",
+     "line": 61,
+     "match": ".route(\"/api/soulmates\", get(health_check))"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "readme-soulmates-api"
+    },
+    {
+     "doc": "adr-hub-and-spokes"
+    }
+   ],
+   "resources": [
+    "aws_lambda_function.soulmates_api",
+    "aws_lambda_function_url.soulmates_api",
+    "aws_lambda_permission.soulmates_api_url",
+    "aws_lambda_permission.soulmates_api_invoke",
+    "aws_iam_role.soulmates_api",
+    "aws_cloudwatch_log_group.soulmates_api",
+    "aws_cloudfront_origin_access_control.soulmates_api",
+    "aws_iam_role_policy.spoke_api_dynamodb"
    ]
   },
   {
@@ -1863,7 +1945,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 134,
+     "line": 262,
      "match": "resource \"aws_route53_record\" \"business_a\" {"
     }
    ]
@@ -1876,7 +1958,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 134,
+     "line": 262,
      "match": "resource \"aws_route53_record\" \"soulmates_a\" {"
     }
    ]
@@ -1915,7 +1997,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 58,
+     "line": 159,
      "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
     }
    ]
@@ -1928,7 +2010,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 58,
+     "line": 159,
      "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
     }
    ]
@@ -1961,7 +2043,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 94,
+     "line": 209,
      "match": "target_origin_id       = aws_s3_bucket.business.id"
     },
     {
@@ -1981,7 +2063,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 94,
+     "line": 209,
      "match": "target_origin_id       = aws_s3_bucket.soulmates.id"
     },
     {
@@ -2111,7 +2193,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/business_hosting.tf",
-     "line": 106,
+     "line": 234,
      "match": "path_pattern             = \"/api/*\""
     },
     {
@@ -2136,7 +2218,7 @@
    "evidence": [
     {
      "file": "application/infrastructure/soulmates_hosting.tf",
-     "line": 106,
+     "line": 234,
      "match": "path_pattern             = \"/api/*\""
     },
     {
@@ -4075,6 +4157,144 @@
    ],
    "auth": "origin access identity: only CloudFront can read the bucket",
    "protocol": "HTTPS"
+  },
+  {
+   "from": "cdn-business",
+   "to": "business-api",
+   "mode": "sync",
+   "label": "/api/business*",
+   "auth": "SigV4 from CloudFront origin access control; function URL auth AWS_IAM",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/infrastructure/business_hosting.tf",
+     "line": 222,
+     "match": "path_pattern             = \"/api/business*\""
+    },
+    {
+     "file": "application/infrastructure/business_hosting.tf",
+     "line": 80,
+     "match": "resource \"aws_lambda_function_url\" \"business_api\" {"
+    }
+   ]
+  },
+  {
+   "from": "business-api",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "reads the graph",
+   "protocol": "Bolt",
+   "auth": "username and password from SSM",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-business-api/src/main.rs",
+     "line": 46,
+     "match": "let graph = Graph::new("
+    }
+   ]
+  },
+  {
+   "from": "business-api",
+   "to": "cognito",
+   "mode": "sync",
+   "label": "checks tokens against the pool's keys",
+   "protocol": "HTTPS",
+   "auth": "none: the pool's public signing keys",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-shared/src/auth.rs",
+     "line": 127,
+     "match": "let url = format!(\"{}/.well-known/jwks.json\", self.issuer);"
+    },
+    {
+     "file": "application/apis/atlas-business-api/src/main.rs",
+     "line": 56,
+     "match": "auth: Auth::from_env(http, db),"
+    }
+   ]
+  },
+  {
+   "from": "business-api",
+   "to": "dynamodb",
+   "mode": "data",
+   "label": "finds the signed in person's account",
+   "auth": "IAM role",
+   "evidence": [
+    {
+     "file": "application/infrastructure/dynamodb.tf",
+     "line": 120,
+     "match": "resource \"aws_iam_role_policy\" \"spoke_api_dynamodb\" {"
+    }
+   ]
+  },
+  {
+   "from": "cdn-soulmates",
+   "to": "soulmates-api",
+   "mode": "sync",
+   "label": "/api/soulmates*",
+   "auth": "SigV4 from CloudFront origin access control; function URL auth AWS_IAM",
+   "protocol": "HTTPS",
+   "evidence": [
+    {
+     "file": "application/infrastructure/soulmates_hosting.tf",
+     "line": 222,
+     "match": "path_pattern             = \"/api/soulmates*\""
+    },
+    {
+     "file": "application/infrastructure/soulmates_hosting.tf",
+     "line": 80,
+     "match": "resource \"aws_lambda_function_url\" \"soulmates_api\" {"
+    }
+   ]
+  },
+  {
+   "from": "soulmates-api",
+   "to": "neo4j",
+   "mode": "data",
+   "label": "reads the graph",
+   "protocol": "Bolt",
+   "auth": "username and password from SSM",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-soulmates-api/src/main.rs",
+     "line": 46,
+     "match": "let graph = Graph::new("
+    }
+   ]
+  },
+  {
+   "from": "soulmates-api",
+   "to": "cognito",
+   "mode": "sync",
+   "label": "checks tokens against the pool's keys",
+   "protocol": "HTTPS",
+   "auth": "none: the pool's public signing keys",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-shared/src/auth.rs",
+     "line": 127,
+     "match": "let url = format!(\"{}/.well-known/jwks.json\", self.issuer);"
+    },
+    {
+     "file": "application/apis/atlas-soulmates-api/src/main.rs",
+     "line": 56,
+     "match": "auth: Auth::from_env(http, db),"
+    }
+   ]
+  },
+  {
+   "from": "soulmates-api",
+   "to": "dynamodb",
+   "mode": "data",
+   "label": "finds the signed in person's account",
+   "auth": "IAM role",
+   "evidence": [
+    {
+     "file": "application/infrastructure/dynamodb.tf",
+     "line": 120,
+     "match": "resource \"aws_iam_role_policy\" \"spoke_api_dynamodb\" {"
+    }
+   ]
   }
  ],
  "features": [
@@ -7783,7 +8003,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/business_hosting.tf",
-       "line": 106,
+       "line": 234,
        "match": "path_pattern             = \"/api/*\""
       },
       {
@@ -8581,7 +8801,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/soulmates_hosting.tf",
-       "line": 106,
+       "line": 234,
        "match": "path_pattern             = \"/api/*\""
       }
      ]
@@ -9381,7 +9601,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/business_hosting.tf",
-       "line": 134,
+       "line": 262,
        "match": "resource \"aws_route53_record\" \"business_a\""
       }
      ]
@@ -9394,7 +9614,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/business_hosting.tf",
-       "line": 58,
+       "line": 159,
        "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
       }
      ]
@@ -9407,7 +9627,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/business_hosting.tf",
-       "line": 91,
+       "line": 206,
        "match": "default_cache_behavior"
       }
      ]
@@ -9420,7 +9640,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/soulmates_hosting.tf",
-       "line": 134,
+       "line": 262,
        "match": "resource \"aws_route53_record\" \"soulmates_a\""
       }
      ]
@@ -9433,7 +9653,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/soulmates_hosting.tf",
-       "line": 58,
+       "line": 159,
        "match": "web_acl_id          = aws_wafv2_web_acl.cdn.arn"
       }
      ]
@@ -9446,7 +9666,7 @@
      "evidence": [
       {
        "file": "application/infrastructure/soulmates_hosting.tf",
-       "line": 91,
+       "line": 206,
        "match": "default_cache_behavior"
       }
      ]
@@ -16148,9 +16368,11 @@
    "parent": "aws",
    "nodes": [
     "api",
-    "data-api"
+    "data-api",
+    "business-api",
+    "soulmates-api"
    ],
-   "description": "The api's and the data API's function URLs need AWS_IAM auth, and only the CloudFront distributions may invoke them, so every request passes the WAF first.",
+   "description": "Every API's function URL needs AWS_IAM auth, and only the CloudFront distributions may invoke them, so every request passes the WAF first.",
    "evidence": [
     {
      "file": "application/infrastructure/api_lambda.tf",
@@ -16357,6 +16579,122 @@
    "id": "readme-data",
    "file": "application/ui/atlas-data-ui/README.md",
    "kind": "readme"
+  },
+  {
+   "id": "readme-business-api",
+   "file": "application/apis/atlas-business-api/README.md",
+   "kind": "readme"
+  },
+  {
+   "id": "readme-soulmates-api",
+   "file": "application/apis/atlas-soulmates-api/README.md",
+   "kind": "readme"
+  }
+ ],
+ "groupings": [
+  {
+   "id": "app",
+   "label": "Apps",
+   "kindLabel": "App",
+   "groups": [
+    {
+     "id": "hub",
+     "label": "Hub",
+     "description": "atlas-of-us.com, where people build out their profile and level themselves up: the main site, atlas-api, the atlas-jobs worker, the graph, and the accounts every site signs in with.",
+     "nodes": [
+      "web-app",
+      "agents",
+      "mail-senders",
+      "cdn",
+      "api",
+      "jobs",
+      "bus",
+      "jobs-dlq",
+      "mail-topic",
+      "neo4j",
+      "evidence-bucket",
+      "mail-bucket",
+      "dynamodb",
+      "cognito",
+      "bedrock",
+      "ses",
+      "sms",
+      "stripe",
+      "ols",
+      "budget"
+     ],
+     "docs": [
+      {
+       "doc": "adr-hub-and-spokes"
+      },
+      {
+       "doc": "architecture"
+      }
+     ]
+    },
+    {
+     "id": "data",
+     "label": "Data",
+     "description": "data.atlas-of-us.com: reference data and population statistics for organizations, and the site where they manage their accounts and keys.",
+     "nodes": [
+      "data-app",
+      "org-clients",
+      "cdn-data",
+      "data-api",
+      "usage-schedule"
+     ],
+     "docs": [
+      {
+       "doc": "data-api"
+      },
+      {
+       "doc": "adr-data-api"
+      },
+      {
+       "doc": "readme-data"
+      }
+     ]
+    },
+    {
+     "id": "business",
+     "label": "Business",
+     "description": "business.atlas-of-us.com, which puts a person's map to work, starting with occupations.",
+     "nodes": [
+      "business-app",
+      "cdn-business",
+      "business-api"
+     ],
+     "docs": [
+      {
+       "doc": "occupations"
+      },
+      {
+       "doc": "readme-business"
+      },
+      {
+       "doc": "readme-business-api"
+      }
+     ]
+    },
+    {
+     "id": "soulmates",
+     "label": "Soulmates",
+     "description": "soulmates.atlas-of-us.com, which matches each person with the one person who fits them.",
+     "nodes": [
+      "soulmates-app",
+      "cdn-soulmates",
+      "soulmates-api"
+     ],
+     "docs": [
+      {
+       "doc": "readme-soulmates"
+      },
+      {
+       "doc": "readme-soulmates-api"
+      }
+     ]
+    }
+   ]
   }
  ]
 }
