@@ -9,8 +9,9 @@ edition = "2024"
 # Database
 neo4rs = "0.9.0-rc.10"
 
-# Tracing
+# Tracing: logs, spans sent to X-Ray, and metrics as log lines (telemetry.rs)
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }

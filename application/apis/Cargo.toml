@@ -1,0 +1,12 @@
+# atlas-api, atlas-jobs, the spokes' APIs and atlas-shared, built together with one Cargo.lock and one target directory,
+# so what they have in common compiles once
+[workspace]
+resolver = "3"
+members = [
+    "atlas-shared",
+    "atlas-api",
+    "atlas-jobs",
+    "atlas-data-api",
+    "atlas-business-api",
+    "atlas-soulmates-api",
+]

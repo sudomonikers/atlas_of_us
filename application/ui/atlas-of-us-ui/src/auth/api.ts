@@ -17,6 +17,7 @@ export interface Config {
   abilities_intro_seen: boolean; //whether they've been through the story that opens Abilities
   personality_intro_seen: boolean; //whether they've been through the story that opens Personality
   scene_start_note_hidden: boolean; //whether they've turned off the note on getting the most out of a scene
+  sms_reminders: boolean; //whether they've agreed to reminders by text
 }
 
 export interface NewPerson extends Omit<Person, 'id' | 'public' | 'admin'> {

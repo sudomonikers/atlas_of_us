@@ -55,7 +55,8 @@ resource "aws_dynamodb_table" "operational" {
 
   tags = {
     owner = each.value.owner
-    about = each.value.about
+    # tag values take letters, numbers, spaces and _ . : / = + - @ alone
+    about = replace(each.value.about, "/[^\\p{L}\\p{Z}\\p{N}_.:/=+@-]/", "")
   }
 }
 

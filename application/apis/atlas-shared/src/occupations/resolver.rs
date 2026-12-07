@@ -1,7 +1,8 @@
 //decides whether an occupation someone asks for is one we have, under its own title or another, or new, so each
 //occupation exists once. The api runs it on what a user asks for. See "Where occupations come from" in
 //documentation/architecture/occupations.md
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use crate::graph::Graph;
 use serde::Deserialize;
 use serde_json::json;
 

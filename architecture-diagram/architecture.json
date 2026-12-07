@@ -2,7 +2,7 @@
  "schema": 1,
  "title": "Atlas of Us",
  "subtitle": "Serverless on AWS: a hub and its spokes. Four React sites, two Rust APIs, an event-driven job worker, Neo4j, DynamoDB and Bedrock",
- "summary": "A hub and its spokes. The hub maps who a person is: the main Atlas site, atlas-api, the atlas-jobs worker and one Neo4j graph, whose nodes are labeled Atlas, Profile or Instrument. The spokes put that map to work: the data site and atlas-data-api for organizations, and the business and soulmates sites, each with an API of its own at /api/<spoke> beside the hub's. Every site is served from S3 through CloudFront and signs people in through atlas-api with Cognito. Operational records (accounts, keys, codes, usage) live in DynamoDB. Slow work runs in atlas-jobs, invoked with a job or by an EventBridge rule per module. Claude on Bedrock screens names, writes content and reads uploads; Stripe sells credits and bills organizations; SES and End User Messaging handle email and SMS codes.",
+ "summary": "A hub and its spokes. The hub maps who a person is: the main Atlas site, atlas-api, the atlas-jobs worker and one Neo4j graph, whose nodes are labeled Atlas, Profile or Instrument. The spokes put that map to work: the data site and atlas-data-api for organizations, and the business and soulmates sites, each with an API of its own at /api/<spoke> beside the hub's. Every site is served from S3 through CloudFront and signs people in through atlas-api with Cognito. Operational records (accounts, keys, codes, usage) live in DynamoDB. Slow work runs in atlas-jobs, invoked with a job or by an EventBridge rule per module. Claude on Bedrock screens names, writes content and reads uploads; Stripe sells credits and bills organizations; SES and End User Messaging handle email and SMS codes. CloudWatch and X-Ray hold the logs, metrics, traces, alarms and a dashboard for each app, and alarms email and text the operator.",
  "source": {
   "url": "https://github.com/sudomonikers/atlas_of_us",
   "ref": "main",
@@ -1683,13 +1683,14 @@
   },
   {
    "id": "sms",
-   "label": "End User Messaging (SMS codes)",
+   "label": "End User Messaging (SMS)",
    "layer": "integrations",
    "domains": [
-    "accounts"
+    "accounts",
+    "shared"
    ],
    "kind": "awscc_smsvoice_notify_configuration",
-   "description": "AWS End User Messaging Notify sends one-time verification codes by SMS, US and Canada only.",
+   "description": "AWS End User Messaging sends texts, US and Canada only. Notify sends one-time verification codes from AWS's own senders, and the account's toll-free number, registered outside Terraform, carries the alarm texts SNS sends and reminders to people who opt in.",
    "resources": [
     "awscc_smsvoice_notify_configuration.codes"
    ],
@@ -1699,6 +1700,9 @@
      "line": 9,
      "match": "resource \"awscc_smsvoice_notify_configuration\" \"codes\" {"
     }
+   ],
+   "details": [
+    "Alarm texts need the toll-free registration approved and the account out of the SMS sandbox"
    ]
   },
   {
@@ -1919,6 +1923,120 @@
     {
      "doc": "adr-hub-and-spokes",
      "section": "Operational records in DynamoDB"
+    }
+   ]
+  },
+  {
+   "id": "cloudwatch",
+   "label": "CloudWatch",
+   "layer": "observability",
+   "domains": [
+    "shared"
+   ],
+   "kind": "aws_cloudwatch_dashboard",
+   "description": "Logs, metrics, alarms and a dashboard for each app. Every Lambda logs JSON lines here, and atlas-shared's telemetry writes metrics as log lines in the AtlasOfUs namespace: events published, Bedrock tokens, job durations and server errors.",
+   "details": [
+    "Alarms: a Lambda failing, an API's server errors, API throttles, the failed jobs queue, bus rules that can't invoke, DynamoDB throttling",
+    "Dashboards: atlas-hub, atlas-data, atlas-business, atlas-soulmates",
+    "Logs kept 14 days"
+   ],
+   "resources": [
+    "aws_cloudwatch_metric_alarm.lambda_errors",
+    "aws_cloudwatch_metric_alarm.server_errors",
+    "aws_cloudwatch_metric_alarm.api_throttles",
+    "aws_cloudwatch_metric_alarm.jobs_failed",
+    "aws_cloudwatch_metric_alarm.rules_failed",
+    "aws_cloudwatch_metric_alarm.dynamodb_throttled",
+    "aws_cloudwatch_dashboard.app"
+   ],
+   "evidence": [
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 57,
+     "match": "resource \"aws_cloudwatch_metric_alarm\" \"lambda_errors\" {"
+    },
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 256,
+     "match": "resource \"aws_cloudwatch_dashboard\" \"app\" {"
+    },
+    {
+     "file": "application/apis/atlas-shared/src/telemetry.rs",
+     "line": 55,
+     "match": "pub fn metrics(dimensions: &[(&str, &str)], values: &[(&str, &str, f64)]) {"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "adr-observability"
+    }
+   ]
+  },
+  {
+   "id": "xray",
+   "label": "X-Ray traces",
+   "layer": "observability",
+   "domains": [
+    "shared"
+   ],
+   "kind": "aws_xray",
+   "description": "One trace follows a request through the jobs and events it sets off. Each Lambda traces actively, and atlas-shared's telemetry sends the request, job and handler spans, each graph query and each AWS call as subsegments.",
+   "resources": [
+    "aws_iam_role_policy_attachment.xray"
+   ],
+   "evidence": [
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 33,
+     "match": "resource \"aws_iam_role_policy_attachment\" \"xray\" {"
+    },
+    {
+     "file": "application/apis/atlas-shared/src/telemetry.rs",
+     "line": 85,
+     "match": "struct XRay {"
+    },
+    {
+     "file": "application/apis/atlas-shared/src/graph.rs",
+     "line": 15,
+     "match": "pub async fn execute(&self, q: impl Into<Query>) -> Result<DetachedRowStream, ne"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "adr-observability"
+    }
+   ],
+   "icon": "aws/AWSXRay"
+  },
+  {
+   "id": "alarm-topic",
+   "label": "atlas-alarms",
+   "layer": "observability",
+   "domains": [
+    "shared"
+   ],
+   "kind": "aws_sns_topic",
+   "description": "Where every alarm publishes. It emails and texts the operator.",
+   "resources": [
+    "aws_sns_topic.alarms",
+    "aws_sns_topic_subscription.alarms_email",
+    "aws_sns_topic_subscription.alarms_sms"
+   ],
+   "evidence": [
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 40,
+     "match": "resource \"aws_sns_topic\" \"alarms\" {"
+    },
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 50,
+     "match": "resource \"aws_sns_topic_subscription\" \"alarms_sms\" {"
+    }
+   ],
+   "docs": [
+    {
+     "doc": "adr-observability"
     }
    ]
   }
@@ -4293,6 +4411,187 @@
      "file": "application/infrastructure/dynamodb.tf",
      "line": 120,
      "match": "resource \"aws_iam_role_policy\" \"spoke_api_dynamodb\" {"
+    }
+   ]
+  },
+  {
+   "from": "api",
+   "to": "cloudwatch",
+   "mode": "async",
+   "label": "logs and metrics",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-api/src/main.rs",
+     "line": 49,
+     "match": "atlas_shared::telemetry::init();"
+    }
+   ],
+   "auth": "IAM role policy (Lambda logs)"
+  },
+  {
+   "from": "api",
+   "to": "xray",
+   "mode": "async",
+   "label": "spans",
+   "evidence": [
+    {
+     "file": "application/infrastructure/api_lambda.tf",
+     "line": 29,
+     "match": "mode = \"Active\""
+    }
+   ],
+   "auth": "IAM role policy (AWSXRayDaemonWriteAccess)"
+  },
+  {
+   "from": "jobs",
+   "to": "cloudwatch",
+   "mode": "async",
+   "label": "logs and metrics",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-jobs/src/main.rs",
+     "line": 47,
+     "match": "atlas_shared::telemetry::init();"
+    }
+   ],
+   "auth": "IAM role policy (Lambda logs)"
+  },
+  {
+   "from": "jobs",
+   "to": "xray",
+   "mode": "async",
+   "label": "spans",
+   "evidence": [
+    {
+     "file": "application/infrastructure/jobs_lambda.tf",
+     "line": 29,
+     "match": "mode = \"Active\""
+    }
+   ],
+   "auth": "IAM role policy (AWSXRayDaemonWriteAccess)"
+  },
+  {
+   "from": "data-api",
+   "to": "cloudwatch",
+   "mode": "async",
+   "label": "logs and metrics",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-data-api/src/main.rs",
+     "line": 49,
+     "match": "atlas_shared::telemetry::init();"
+    }
+   ],
+   "auth": "IAM role policy (Lambda logs)"
+  },
+  {
+   "from": "data-api",
+   "to": "xray",
+   "mode": "async",
+   "label": "spans",
+   "evidence": [
+    {
+     "file": "application/infrastructure/data_api.tf",
+     "line": 28,
+     "match": "mode = \"Active\""
+    }
+   ],
+   "auth": "IAM role policy (AWSXRayDaemonWriteAccess)"
+  },
+  {
+   "from": "business-api",
+   "to": "cloudwatch",
+   "mode": "async",
+   "label": "logs and metrics",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-business-api/src/main.rs",
+     "line": 39,
+     "match": "atlas_shared::telemetry::init();"
+    }
+   ],
+   "auth": "IAM role policy (Lambda logs)"
+  },
+  {
+   "from": "business-api",
+   "to": "xray",
+   "mode": "async",
+   "label": "spans",
+   "evidence": [
+    {
+     "file": "application/infrastructure/business_hosting.tf",
+     "line": 27,
+     "match": "mode = \"Active\""
+    }
+   ],
+   "auth": "IAM role policy (AWSXRayDaemonWriteAccess)"
+  },
+  {
+   "from": "soulmates-api",
+   "to": "cloudwatch",
+   "mode": "async",
+   "label": "logs and metrics",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-soulmates-api/src/main.rs",
+     "line": 39,
+     "match": "atlas_shared::telemetry::init();"
+    }
+   ],
+   "auth": "IAM role policy (Lambda logs)"
+  },
+  {
+   "from": "soulmates-api",
+   "to": "xray",
+   "mode": "async",
+   "label": "spans",
+   "evidence": [
+    {
+     "file": "application/infrastructure/soulmates_hosting.tf",
+     "line": 27,
+     "match": "mode = \"Active\""
+    }
+   ],
+   "auth": "IAM role policy (AWSXRayDaemonWriteAccess)"
+  },
+  {
+   "from": "cloudwatch",
+   "to": "alarm-topic",
+   "mode": "async",
+   "label": "alarms",
+   "evidence": [
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 70,
+     "match": "alarm_actions       = [aws_sns_topic.alarms.arn]"
+    }
+   ]
+  },
+  {
+   "from": "bus",
+   "to": "xray",
+   "mode": "async",
+   "label": "carries the trace to handlers",
+   "evidence": [
+    {
+     "file": "application/apis/atlas-shared/src/events.rs",
+     "line": 61,
+     "match": ".set_trace_header(env::var(\"_X_AMZN_TRACE_ID\").ok())"
+    }
+   ],
+   "auth": "EventBridge service"
+  },
+  {
+   "from": "alarm-topic",
+   "to": "sms",
+   "mode": "async",
+   "label": "texts alarms to the operator",
+   "auth": "SNS service",
+   "evidence": [
+    {
+     "file": "application/infrastructure/observability.tf",
+     "line": 50,
+     "match": "resource \"aws_sns_topic_subscription\" \"alarms_sms\" {"
     }
    ]
   }
@@ -16403,7 +16702,10 @@
     "budget",
     "cognito",
     "usage-schedule",
-    "dynamodb"
+    "dynamodb",
+    "cloudwatch",
+    "xray",
+    "alarm-topic"
    ],
    "description": "No public way in: reached through IAM roles and resource policies, or by browsers with presigned URLs."
   },
@@ -16589,6 +16891,11 @@
    "id": "readme-soulmates-api",
    "file": "application/apis/atlas-soulmates-api/README.md",
    "kind": "readme"
+  },
+  {
+   "id": "adr-observability",
+   "file": "documentation/architecture/ADRs/observability.md",
+   "kind": "decision"
   }
  ],
  "groupings": [
@@ -16621,7 +16928,10 @@
       "sms",
       "stripe",
       "ols",
-      "budget"
+      "budget",
+      "cloudwatch",
+      "xray",
+      "alarm-topic"
      ],
      "docs": [
       {

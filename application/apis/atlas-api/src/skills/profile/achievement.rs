@@ -7,7 +7,8 @@ use axum::{
     routing::{get, post, put},
 };
 use chrono::{NaiveDate, Utc};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{

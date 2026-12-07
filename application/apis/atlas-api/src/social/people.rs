@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use atlas_shared::social::{self, KINDS};
 use axum::{Json, Router, extract::{Path, State}, http::StatusCode, routing::{delete, get, patch, post}};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{operations::auth::AuthUser, state::AppState};

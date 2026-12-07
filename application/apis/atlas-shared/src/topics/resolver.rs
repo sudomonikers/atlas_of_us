@@ -1,7 +1,8 @@
 //decides whether a topic name is the same as an existing topic or new, and which existing topics a new one is a
 //subtopic of or is broader than, so each topic exists once. The api runs it on what a user asks for, and the
 //SkillFilled-Topics job on the topics a skill's levels need. See "The resolver" in documentation/architecture/topics.md
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use crate::graph::Graph;
 use serde::Deserialize;
 use serde_json::json;
 

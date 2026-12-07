@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 
 use atlas_shared::{resume::{Found, Read}, skills::resolver as skill_resolver, topics::resolver as topic_resolver};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::{get, post}};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{

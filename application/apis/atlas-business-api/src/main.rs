@@ -2,7 +2,7 @@
 //signed in through atlas-api's /api/auth. It reads the graph directly, writes the records it owns, writes the model only
 //through atlas-shared's resolvers, and checks who's signed in with atlas_shared::auth.
 //See documentation/architecture/ADRs/hub_and_spokes.md
-use std::{env, io::IsTerminal, time::Duration};
+use std::{env, time::Duration};
 
 use atlas_shared::auth::{Auth, SignedIn};
 use axum::{
@@ -12,7 +12,8 @@ use axum::{
     response::Response,
     routing::get,
 };
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use tower_http::{
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, RequestId, SetRequestIdLayer},
     trace::TraceLayer,
@@ -34,14 +35,8 @@ impl SignedIn for AppState {
 
 #[tokio::main]
 async fn main() {
-    //readable text in a terminal, and json lines everywhere else so their fields can be searched
-    let logs = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()));
-    if std::io::stdout().is_terminal() {
-        logs.init();
-    } else {
-        logs.json().flatten_event(true).init();
-    }
+    //logs, spans and metrics (atlas_shared::telemetry)
+    atlas_shared::telemetry::init();
 
     let graph = Graph::new(
         env::var("NEO4J_URI").unwrap_or_else(|_| "127.0.0.1:7687".to_string()),
@@ -63,7 +58,11 @@ async fn main() {
         .layer(TraceLayer::new_for_http()
             .make_span_with(request_span)
             .on_request(|_: &Request, _: &Span| tracing::info!("started"))
-            .on_response(|res: &Response, latency: Duration, _: &Span| {
+            .on_response(|res: &Response, latency: Duration, span: &Span| {
+                span.record("status", res.status().as_u16());
+                if res.status().is_server_error() {
+                    atlas_shared::telemetry::server_error();
+                }
                 tracing::info!(status = res.status().as_u16(), latency_ms = latency.as_millis() as u64, "finished");
             }))
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
@@ -93,5 +92,5 @@ async fn health_check(State(state): State<AppState>) -> Result<Json<serde_json::
 fn request_span(req: &Request) -> Span {
     let id = req.extensions().get::<RequestId>().and_then(|id| id.header_value().to_str().ok()).unwrap_or_default();
     let route = req.extensions().get::<MatchedPath>().map_or(req.uri().path(), |p| p.as_str());
-    tracing::info_span!("request", id, method = %req.method(), route)
+    tracing::info_span!("request", id, method = %req.method(), route, status = tracing::field::Empty)
 }

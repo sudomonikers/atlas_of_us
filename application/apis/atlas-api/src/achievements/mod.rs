@@ -2,7 +2,8 @@
 //each an Achievement they HAS_ACHIEVEMENT that DEMONSTRATES the skills and topics it shows. Importing a resume adds
 //them (resume/), and their profile shows them. See documentation/data_model/achievements/achievements.md
 use axum::http::StatusCode;
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 fn internal(e: impl std::fmt::Display) -> (StatusCode, String) {

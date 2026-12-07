@@ -5,7 +5,8 @@
 //for it again. See "Summary" in documentation/architecture/abilities.md
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use chrono::Utc;
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{operations::auth::AuthUser, operations::credits::{failed, spend, work}, helpers::jobs::queue, state::AppState};

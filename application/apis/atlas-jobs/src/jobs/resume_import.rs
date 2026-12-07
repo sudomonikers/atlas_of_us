@@ -6,7 +6,8 @@ use std::{collections::HashSet, env, sync::Arc, time::Instant};
 
 use atlas_shared::{resume::{Accomplished, Found, Read}, skills, topics};
 use base64::Engine;
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::{sync::Semaphore, task::JoinSet};

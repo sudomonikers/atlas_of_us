@@ -24,6 +24,11 @@ resource "aws_lambda_function" "api" {
   memory_size   = 512
   timeout       = 60 # matches the cloudfront origin read timeout. slow work goes to atlas-jobs (jobs_lambda.tf)
 
+  # X-Ray traces each invocation, and the code sends its spans inside it (observability.tf)
+  tracing_config {
+    mode = "Active"
+  }
+
   environment {
     variables = merge(
       { for name, param in data.aws_ssm_parameter.api : name => param.value },

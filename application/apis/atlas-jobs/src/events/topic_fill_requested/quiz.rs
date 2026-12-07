@@ -4,7 +4,8 @@
 //documentation/data_model/topics/topics.md
 use std::{collections::HashMap, env, hash::{BuildHasher, Hasher, RandomState}, time::Instant};
 
-use neo4rs::{BoltType, Graph, query};
+use neo4rs::{BoltType, query};
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::Instrument;

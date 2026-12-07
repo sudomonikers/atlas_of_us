@@ -37,6 +37,7 @@ pub async fn invoke(client: &aws_sdk_bedrockruntime::Client, model: &str, body: 
         cache_read_tokens = usage["cache_read_input_tokens"].as_u64(), cache_write_tokens = usage["cache_creation_input_tokens"].as_u64(),
         stop_reason = response["stop_reason"].as_str(), "bedrock responded"
     );
+    atlas_shared::bedrock::tokens(model, usage["input_tokens"].as_u64(), usage["output_tokens"].as_u64());
     //a tool call cut off by max_tokens comes back with its input missing or partial
     if response["stop_reason"] == "max_tokens" {
         return Err("bedrock ran out of tokens".into());

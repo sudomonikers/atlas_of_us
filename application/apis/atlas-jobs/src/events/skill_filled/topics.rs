@@ -5,7 +5,8 @@
 use std::{collections::HashMap, env, time::Instant};
 
 use atlas_shared::{events::Bus, topics::{BLOOM_LEVELS, resolver::{self, Resolution}}};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::Instrument;

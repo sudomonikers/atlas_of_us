@@ -1,7 +1,8 @@
 //decides whether a skill name is the same as an existing skill or new, and which existing skills a new one is a kind
 //of or is broader than, so each skill exists once. The api runs it on what a user asks for, and the prerequisites job
 //on the skills a level needs. See "The resolver" in documentation/architecture/skills.md
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use crate::graph::Graph;
 use serde::Deserialize;
 use serde_json::json;
 

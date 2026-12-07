@@ -22,6 +22,11 @@ resource "aws_lambda_function" "soulmates_api" {
   memory_size   = 512
   timeout       = 30
 
+  # X-Ray traces each invocation, and the code sends its spans inside it (observability.tf)
+  tracing_config {
+    mode = "Active"
+  }
+
   environment {
     variables = merge(
       # the graph, from the same SSM parameters as the api

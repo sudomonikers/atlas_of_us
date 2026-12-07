@@ -12,6 +12,7 @@ use axum::{
     routing::get,
 };
 use neo4rs::{BoltType, query};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{operations::auth::AuthUser, state::AppState};
@@ -306,7 +307,7 @@ pub struct PersonAbility {
 
 //the abilities a person has a place on, as last worked out, by area then name. Says nothing about who may see them:
 //the caller checks that
-pub async fn person_abilities(graph: &neo4rs::Graph, person_id: &str) -> Result<Vec<PersonAbility>, (StatusCode, String)> {
+pub async fn person_abilities(graph: &atlas_shared::graph::Graph, person_id: &str) -> Result<Vec<PersonAbility>, (StatusCode, String)> {
     let mut rows = graph.execute(query("
         MATCH (:Person {id: $personId})-[h:HAS_ABILITY]->(a:Ability)
         RETURN a.id AS id, a.name AS name, a.category AS category, h.value AS value, h.confidence AS confidence
@@ -331,7 +332,7 @@ pub struct ConditionOrImpairment {
 }
 
 //a person's conditions, then their impairments, each by name. Says nothing about who may see them: the caller checks that
-pub async fn person_conditions_and_impairments(graph: &neo4rs::Graph, person_id: &str) -> Result<Vec<ConditionOrImpairment>, (StatusCode, String)> {
+pub async fn person_conditions_and_impairments(graph: &atlas_shared::graph::Graph, person_id: &str) -> Result<Vec<ConditionOrImpairment>, (StatusCode, String)> {
     let mut rows = graph.execute(query(&format!("
         CALL {{
             MATCH (:Person {{id: $personId}})-[h:HAS_CONDITION]->(c:Condition)

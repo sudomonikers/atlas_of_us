@@ -4,14 +4,13 @@
 set -eu
 cd "$(dirname "$0")"
 
-# static arm64 binary, built natively in alpine (musl). cargo's target dir lives in a docker volume
-# because building through the macOS bind mount fails intermittently. apis/ is mounted, not just this crate, so the
-# build can see ../atlas-shared
+# static arm64 binary, built natively in alpine (musl). apis/, the Cargo workspace, is mounted, and its target dir lives
+# in a docker volume every crate's deploy shares, because building through the macOS bind mount fails intermittently
 mkdir -p target/lambda
 docker run --rm \
   -v "$PWD/..":/app \
   -v atlas-cargo-registry:/usr/local/cargo/registry \
-  -v atlas-business-api-target:/target \
+  -v atlas-lambda-target:/target \
   -e CARGO_PROFILE_RELEASE_STRIP=true \
   -w /app/atlas-business-api \
   rust:alpine \

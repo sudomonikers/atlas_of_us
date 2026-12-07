@@ -12,7 +12,7 @@ interface CheckboxProps {
 //a hand-drawn checkbox: a wobbly inked box that gets a scrawled tick when checked
 export function Checkbox({ checked, onChange, label, disabled }: CheckboxProps) {
   return (
-    <button role="checkbox" aria-checked={checked} disabled={disabled} style={styles.checkbox} onClick={() => onChange(!checked)}>
+    <button type="button" role="checkbox" aria-checked={checked} disabled={disabled} style={styles.checkbox} onClick={() => onChange(!checked)}>
       <span style={styles.box}>
         <svg viewBox="0 0 24 24" style={{ ...styles.tick, ...(checked ? styles.tickOn : {}) }} aria-hidden>
           <path d="M4 13 C6 15 8 17 10 20 C13 13 17 7 21 3" fill="none" stroke="var(--brown-red)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />

@@ -5,7 +5,8 @@
 use std::{collections::HashMap, env};
 
 use atlas_shared::skills::{DREYFUS_LEVELS, resolver::{self, Resolution}};
-use neo4rs::{BoltType, Graph, query};
+use neo4rs::{BoltType, query};
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

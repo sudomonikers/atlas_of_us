@@ -10,7 +10,8 @@ use axum::{
     http::StatusCode,
     routing::{delete, get},
 };
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{operations::auth::AuthUser, state::AppState};

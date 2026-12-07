@@ -2,7 +2,8 @@
 //once and is shared by every topic that includes it. A new Idea can be analogous to an existing one: the same structure
 //in a different field, kept as its own node. See "Ideas" in documentation/architecture/topics.md
 use atlas_shared::bedrock::{SMALL_MODEL, embed};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::json;
 

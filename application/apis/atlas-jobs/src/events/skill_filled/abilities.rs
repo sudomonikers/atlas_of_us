@@ -5,7 +5,8 @@
 //requirements" in documentation/architecture/abilities.md
 use std::{collections::HashMap, env, time::Instant};
 
-use neo4rs::{BoltType, Graph, query};
+use neo4rs::{BoltType, query};
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::Instrument;

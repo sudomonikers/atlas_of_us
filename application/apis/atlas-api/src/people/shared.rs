@@ -2,7 +2,8 @@
 //of everything they're linked to, and the /share/{username} page that gives other sites a preview card. Each part's
 //module owns its data, and this one decides who gets to see it
 use axum::{Json, Router, extract::{Path, State}, http::StatusCode, response::Html, routing::get};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{

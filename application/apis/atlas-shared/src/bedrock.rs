@@ -37,6 +37,7 @@ pub async fn answer(client: &aws_sdk_bedrockruntime::Client, model: &str, system
         model, input_tokens = usage["input_tokens"].as_u64(), output_tokens = usage["output_tokens"].as_u64(),
         stop_reason = response["stop_reason"].as_str(), "bedrock responded"
     );
+    tokens(model, usage["input_tokens"].as_u64(), usage["output_tokens"].as_u64());
     if response["stop_reason"] == "max_tokens" {
         return Err("bedrock ran out of tokens".into());
     }
@@ -48,9 +49,18 @@ pub async fn answer(client: &aws_sdk_bedrockruntime::Client, model: &str, system
 //a unit length embedding of `text`, for the vector indexes
 pub async fn embed(client: &aws_sdk_bedrockruntime::Client, text: &str) -> Result<Vec<f64>, BoxError> {
     let response = invoke(client, EMBEDDING_MODEL, json!({"inputText": text, "dimensions": EMBEDDING_DIMENSIONS, "normalize": true})).await?;
+    tokens(EMBEDDING_MODEL, response["inputTextTokenCount"].as_u64(), Some(0));
     let vector: Vec<f64> = serde_json::from_value(response["embedding"].clone())?;
     if vector.len() != EMBEDDING_DIMENSIONS {
         return Err(format!("expected a {EMBEDDING_DIMENSIONS} dimension embedding, got {}", vector.len()).into());
     }
     Ok(vector)
+}
+
+//the tokens a call used, as the BedrockInputTokens and BedrockOutputTokens metrics by model
+pub fn tokens(model: &str, input: Option<u64>, output: Option<u64>) {
+    crate::telemetry::metrics(&[("Model", model)], &[
+        ("BedrockInputTokens", "Count", input.unwrap_or(0) as f64),
+        ("BedrockOutputTokens", "Count", output.unwrap_or(0) as f64),
+    ]);
 }

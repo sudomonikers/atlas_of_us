@@ -1,5 +1,5 @@
 //slow work the api hands to atlas-jobs. Each job carries everything it needs
-use neo4rs::Graph;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::Value;
 

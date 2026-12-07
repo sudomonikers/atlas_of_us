@@ -31,8 +31,8 @@ use axum::{
     routing::get,
 };
 use serde_json::json;
-use neo4rs::Graph;
-use std::{env, io::IsTerminal, time::Duration};
+use atlas_shared::graph::Graph;
+use std::{env, time::Duration};
 use tower_http::{
     compression::CompressionLayer,
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, RequestId, SetRequestIdLayer},
@@ -45,15 +45,8 @@ use state::AppState;
 
 #[tokio::main]
 async fn main() {
-    //logs go to stdout, which lambda sends to cloudwatch and kubernetes to its log collector. Readable text in a
-    //terminal, and json lines everywhere else so their fields can be searched. RUST_LOG overrides the level, e.g. RUST_LOG=debug
-    let logs = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()));
-    if std::io::stdout().is_terminal() {
-        logs.init();
-    } else {
-        logs.json().flatten_event(true).init();
-    }
+    //logs, spans and metrics (atlas_shared::telemetry)
+    atlas_shared::telemetry::init();
 
     //instantiate neo4j connector
    let graph = Graph::new(
@@ -131,7 +124,11 @@ async fn main() {
                 tracing::info!("started");
                 tracing::debug!(path = req.uri().path(), "request path"); //the route hides usernames and ids, which can help when debugging
             })
-            .on_response(|res: &Response, latency: Duration, _: &Span| {
+            .on_response(|res: &Response, latency: Duration, span: &Span| {
+                span.record("status", res.status().as_u16());
+                if res.status().is_server_error() {
+                    atlas_shared::telemetry::server_error();
+                }
                 tracing::info!(status = res.status().as_u16(), latency_ms = latency.as_millis() as u64, "finished");
             }))
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
@@ -159,7 +156,7 @@ async fn main() {
 fn request_span(req: &Request) -> Span {
     let id = req.extensions().get::<RequestId>().and_then(|id| id.header_value().to_str().ok()).unwrap_or_default();
     let route = req.extensions().get::<MatchedPath>().map_or(req.uri().path(), |p| p.as_str());
-    tracing::info_span!("request", id, method = %req.method(), route)
+    tracing::info_span!("request", id, method = %req.method(), route, status = tracing::field::Empty)
 }
 
 async fn health_check() -> impl IntoResponse {

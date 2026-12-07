@@ -4,7 +4,8 @@
 //abilities, topics and other skills its levels up to theirs take, and a condition or impairment to the abilities it can
 //affect. Only what the person is linked to is on it
 use axum::http::StatusCode;
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::abilities::ABILITY_NEEDS_BODY;

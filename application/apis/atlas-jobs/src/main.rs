@@ -5,12 +5,13 @@ mod events;
 mod ideas;
 mod jobs;
 
-use std::{env, io::IsTerminal, sync::{Arc, OnceLock}};
+use std::{env, sync::{Arc, OnceLock}};
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
-use neo4rs::Graph;
+use atlas_shared::graph::Graph;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
+use tracing::Instrument;
 
 //the operational records (atlas_shared::store), such as the accounts paid writes spend credits from, set up once when
 //the worker starts
@@ -20,25 +21,30 @@ pub fn db() -> &'static aws_sdk_dynamodb::Client {
     DB.get().expect("the DynamoDB client is set up when the worker starts")
 }
 
-//an event comes wrapped by its rule with the handler it's for (infrastructure/events.tf). Anything else is a job
+//an event comes wrapped by its rule with the handler it's for (infrastructure/events.tf). Anything else is a job. Each
+//runs in a span named for it, which X-Ray shows inside the invocation, and how long it ran is the JobDuration metric
 async fn run(graph: &Graph, payload: serde_json::Value) {
-    match payload["handler"].as_str() {
-        Some(handler) => events::handle(graph, handler, payload["event"].clone()).await,
-        None => jobs::handle(graph, payload).await,
-    }
+    let started = std::time::Instant::now();
+    let name = match payload["handler"].as_str() {
+        Some(handler) => {
+            let handler = handler.to_string();
+            events::handle(graph, &handler, payload["event"].clone())
+                .instrument(tracing::info_span!("handler", handler = handler.as_str())).await;
+            handler
+        }
+        None => {
+            let job = payload["kind"].as_str().unwrap_or("unknown").to_string();
+            jobs::handle(graph, payload).instrument(tracing::info_span!("job", job = job.as_str())).await;
+            job
+        }
+    };
+    atlas_shared::telemetry::metrics(&[("Job", &name)], &[("JobDuration", "Milliseconds", started.elapsed().as_millis() as f64)]);
 }
 
 #[tokio::main]
 async fn main() {
-    //logs go to stdout, which lambda sends to cloudwatch. Readable text in a terminal, and json lines everywhere else so
-    //their fields can be searched. RUST_LOG overrides the level, e.g. RUST_LOG=debug
-    let logs = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()));
-    if std::io::stdout().is_terminal() {
-        logs.init();
-    } else {
-        logs.json().flatten_event(true).init();
-    }
+    //logs, spans and metrics (atlas_shared::telemetry)
+    atlas_shared::telemetry::init();
 
     let graph = Graph::new(
         env::var("NEO4J_URI").unwrap_or_else(|_| "127.0.0.1:7687".to_string()),

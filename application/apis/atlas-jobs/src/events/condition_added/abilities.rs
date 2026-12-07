@@ -3,7 +3,8 @@
 //measure" in documentation/architecture/abilities.md
 use std::{env, time::Instant};
 
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::Instrument;

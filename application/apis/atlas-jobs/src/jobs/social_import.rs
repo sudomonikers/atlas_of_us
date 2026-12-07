@@ -5,7 +5,8 @@
 use std::{collections::{HashMap, HashSet}, env, io::{Cursor, Read}, time::Instant};
 
 use atlas_shared::social::{self, Candidate, Imported, Position, Suggestion};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use tracing::Instrument;
 

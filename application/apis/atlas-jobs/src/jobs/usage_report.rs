@@ -9,7 +9,7 @@ use std::env;
 
 use atlas_shared::store::{self, Item, ORGANIZATION_ACCOUNTS, USAGE, condition_failed, now, s};
 use chrono::{DateTime, DurationRound, TimeDelta, Utc};
-use neo4rs::Graph;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 
 //the event name of the Stripe meter the metered price `api_calls` is billed on

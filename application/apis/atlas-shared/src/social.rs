@@ -129,7 +129,7 @@ pub fn organization_key(name: &str) -> Option<String> {
 
 //the id of the Organization a name resolves to by its key, made when there's none, as whoever records it names it. None
 //for a name with no key. Every crate that names an organization finds it here, so each exists once
-pub async fn resolve_organization(graph: &neo4rs::Graph, name: &str) -> Result<Option<String>, neo4rs::Error> {
+pub async fn resolve_organization(graph: &crate::graph::Graph, name: &str) -> Result<Option<String>, neo4rs::Error> {
     let Some(key) = organization_key(name) else { return Ok(None) };
     let mut rows = graph.execute(neo4rs::query("
         MERGE (o:Organization {key: $key})

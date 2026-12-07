@@ -34,6 +34,15 @@ export default function Home() {
         <button className="comic-lift" style={styles.primary} onClick={() => navigate('/roadmap')}>
           See where we're headed ▶
         </button>
+        <p style={styles.legal}>
+          <a href="/terms" style={styles.legalLink} onClick={(e) => { e.preventDefault(); navigate('/terms'); }}>
+            Terms of Service
+          </a>
+          {' · '}
+          <a href="/privacy" style={styles.legalLink} onClick={(e) => { e.preventDefault(); navigate('/privacy'); }}>
+            Privacy Policy
+          </a>
+        </p>
       </footer>
     </div>
   );
@@ -98,5 +107,12 @@ const styles: Record<string, CSSProperties> = {
   footer: {
     margin: '40px auto 0',
     textAlign: 'center',
+  },
+  legal: {
+    margin: '28px 0 0',
+    fontSize: 16,
+  },
+  legalLink: {
+    color: gunmetal,
   },
 };

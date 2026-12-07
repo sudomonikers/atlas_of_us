@@ -2,7 +2,7 @@
 //that reacts has its own rule, which invokes this worker. Events are thin: they name the nodes it happened to, and
 //consumers read the graph for the rest
 use atlas_shared::events::Bus;
-use neo4rs::Graph;
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::Value;
 

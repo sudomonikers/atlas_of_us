@@ -39,6 +39,11 @@ atlas-api and each spoke's API run as a Lambda behind its function URL, which on
 ### The worker and events
 atlas-jobs runs as a Lambda. atlas-api invokes it with a job, an EventBridge rule invokes it with each event a module reacts to (see `../events.md`), and EventBridge schedules invoke it for work on a timer. Failed invocations are parked in a queue.
 
+### Observability
+Logs, metrics, traces, alarms and a dashboard for each app are in CloudWatch and X-Ray. One trace follows a request
+through the jobs and events it sets off, with each graph query and AWS call inside it, and alarms email and text when
+something fails. The decision is in `observability.md`.
+
 ### The data
 Data is king in this application, and it lives in two stores:
 

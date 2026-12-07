@@ -11,11 +11,13 @@ const Blog = lazy(() => import('./blog/blog'))
 const Credits = lazy(() => import('./credits/credits'))
 const Abilities = lazy(() => import('./abilities/abilities'))
 const Personality = lazy(() => import('./personality/personality'))
+const Privacy = lazy(() => import('./legal/privacy'))
 const Profile = lazy(() => import('./profile/profile'))
 const Resume = lazy(() => import('./resume/resume'))
 const Roadmap = lazy(() => import('./roadmap/roadmap'))
 const Skills = lazy(() => import('./skills/skills'))
 const Social = lazy(() => import('./social/social'))
+const Terms = lazy(() => import('./legal/terms'))
 const Topics = lazy(() => import('./topics/topics'))
 
 function Page({ path }: { path: string }) {
@@ -26,6 +28,8 @@ function Page({ path }: { path: string }) {
   if (path === '/roadmap') return <Roadmap />
   if (path === '/about') return <About />
   if (path === '/blog') return <Blog />
+  if (path === '/privacy') return <Privacy />
+  if (path === '/terms') return <Terms />
   if (path === '/credits') return <Credits />
   if (path === '/resume') return <Resume />
   if (path === '/admin' || path.startsWith('/admin/')) return <Admin />

@@ -7,7 +7,8 @@ use std::collections::HashMap;
 
 use atlas_shared::{skills::DREYFUS_LEVELS, topics::BLOOM_LEVELS};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
-use neo4rs::{Graph, query};
+use neo4rs::query;
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{

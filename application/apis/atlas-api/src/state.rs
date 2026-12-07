@@ -1,4 +1,4 @@
-use neo4rs::Graph;
+use atlas_shared::graph::Graph;
 
 use atlas_shared::{auth::{Auth, SignedIn}, stripe::Stripe};
 

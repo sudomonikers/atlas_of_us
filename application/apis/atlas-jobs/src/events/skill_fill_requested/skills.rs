@@ -2,7 +2,8 @@
 //levels, and then the skill is ready. See "Filling a stub" in documentation/architecture/skills.md
 use std::{collections::HashMap, env, time::Instant};
 
-use neo4rs::{BoltType, Graph, query};
+use neo4rs::{BoltType, query};
+use atlas_shared::graph::Graph;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::Instrument;

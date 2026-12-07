@@ -48,14 +48,17 @@ pub async fn publish(bus: &Option<Bus>, source: &str, detail_type: &str, schema_
         Bus::Local { http, url } => {
             let event = json!({"source": source, "detail-type": detail_type, "detail": serde_json::from_str::<Value>(&detail)?});
             http.post(format!("{url}/events")).json(&event).send().await?.error_for_status()?;
+            counted(detail_type);
             return Ok(());
         }
     };
+    //the trace this is part of, which the bus hands on to the handlers its rules invoke (ADRs/observability.md)
     let entry = PutEventsRequestEntry::builder()
         .event_bus_name(name)
         .source(source)
         .detail_type(detail_type)
         .detail(detail)
+        .set_trace_header(env::var("_X_AMZN_TRACE_ID").ok())
         .build();
     let sent = client.put_events().entries(entry).send().await.map_err(|e| DisplayErrorContext(e).to_string())?;
     //the call succeeds even when the bus turns the entry down, and says so per entry
@@ -63,5 +66,11 @@ pub async fn publish(bus: &Option<Bus>, source: &str, detail_type: &str, schema_
         let reason = sent.entries().first().and_then(|e| e.error_message()).unwrap_or("unknown");
         return Err(format!("{detail_type} wasn't published: {reason}").into());
     }
+    counted(detail_type);
     Ok(())
+}
+
+//each event published is counted in the Events metric, by its detail type
+fn counted(detail_type: &str) {
+    crate::telemetry::metrics(&[("Event", detail_type)], &[("Events", "Count", 1.0)]);
 }

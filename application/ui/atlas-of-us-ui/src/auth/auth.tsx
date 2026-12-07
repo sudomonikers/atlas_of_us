@@ -4,7 +4,8 @@ import { navigate } from '../router';
 import { DatePicker, type DateMessages } from '../shared_components/date-picker';
 import { Nav } from '../shared_components/nav';
 import { PhoneNumberInput } from '../shared_components/phone-number-input';
-import { createUser, login, resetPassword, sendCode, sendResetCode } from './api';
+import { createUser, login, resetPassword, sendCode, sendResetCode, setConfig } from './api';
+import { Checkbox } from '../shared_components/checkbox';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Dots } from '../shared_components/thinking';
 
@@ -73,6 +74,7 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
   const [sentTo, setSentTo] = useState<string>(); //the phone the last code was texted to
   const [code, setCode] = useState('');
   const [texting, setTexting] = useState(false);
+  const [reminders, setReminders] = useState(false); //reminders by text, which they opt in to
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const mismatch = !passwordsMatch(form.password, form.confirm);
   const awaitingCode = !!phone && sentTo === phone; //changing the number means texting the new one
@@ -94,6 +96,7 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
     if (!awaitingCode) return text();
     const { first_name, last_name, username, email, birthday, password } = form;
     await createUser({ first_name, last_name, username, phone, code, email, birthday, password });
+    if (reminders) await setConfig({ sms_reminders: true });
     onAuthenticated();
   });
 
@@ -160,6 +163,17 @@ function CreateUser({ onAuthenticated, onSwitch }: PageProps) {
             </button>
           </p>
         )}
+        <div style={styles.optIn}>
+          <Checkbox checked={reminders} onChange={setReminders} label="Text me reminders about my Atlas" />
+          <span style={styles.hint}>
+            Optional. Occasional reminders, such as a chapter you haven't finished. Message frequency varies. Message and
+            data rates may apply. Reply STOP to stop, HELP for help.
+          </span>
+        </div>
+        <p style={styles.consent}>
+          By creating an account you agree to our <LegalLink to="/terms">Terms of Service</LegalLink> and{' '}
+          <LegalLink to="/privacy">Privacy Policy</LegalLink>, and to get a one-time code by text to check your phone.
+        </p>
         <button className="comic-lift" style={styles.submit} disabled={submit.busy || mismatch}>
           {texting ? (
             <>Texting your code<Dots /></>
@@ -267,6 +281,15 @@ function ResetPassword({ onAuthenticated, onSwitch }: PageProps) {
         </button>
       </p>
     </Page>
+  );
+}
+
+//a link to the terms or the privacy policy, opened in a new tab so the form they're filling in stays put
+function LegalLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <a href={to} target="_blank" rel="noreferrer" style={styles.legalLink}>
+      {children}
+    </a>
   );
 }
 
@@ -408,6 +431,19 @@ const styles: Record<string, CSSProperties> = {
   hint: {
     fontSize: 15,
     opacity: 0.65,
+  },
+  optIn: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  consent: {
+    margin: 0,
+    fontSize: 15,
+  },
+  legalLink: {
+    color: brownRed,
+    fontWeight: 700,
   },
   fieldError: {
     fontSize: 15,

@@ -24,6 +24,11 @@ resource "aws_lambda_function" "jobs" {
   memory_size   = 512
   timeout       = 900
 
+  # X-Ray traces each invocation, and the code sends its spans inside it (observability.tf)
+  tracing_config {
+    mode = "Active"
+  }
+
   # at most this many jobs and events, and so this many bedrock calls, at once. Invocations past it wait in lambda's own
   # queue, for up to the invoke config's maximum event age, without using up their tries
   reserved_concurrent_executions = 10

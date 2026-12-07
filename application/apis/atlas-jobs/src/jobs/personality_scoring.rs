@@ -1,6 +1,7 @@
 use std::{collections::HashMap, env, time::Instant};
 
-use neo4rs::{BoltType, Graph, query};
+use neo4rs::{BoltType, query};
+use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing::Instrument;
