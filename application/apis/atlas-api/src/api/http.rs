@@ -29,6 +29,7 @@ pub fn profile() -> Router<AppState> {
         .nest("/evidence", evidence::router())
         .nest("/overall", people::overall::router())
         .nest("/people", people::router())
+        .nest("/photos", people::photos::router())
         .route("/public", put(set_public))
 }
 

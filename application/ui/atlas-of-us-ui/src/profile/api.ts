@@ -17,7 +17,36 @@ export interface Profile {
   topics: EngagedTopic[]; //the topics they've placed themselves on, deepest first
   skills: AchievedSkill[]; //the skills they've placed themselves on, highest level first
   achievements: Achievement[]; //the noteworthy things they did, the most recent first
+  photos: Photo[]; //the photos they uploaded of themselves, newest first
 }
+
+//a photo someone uploaded of themselves. Each starts unreviewed, until a review approves or rejects it
+export interface Photo {
+  id: string;
+  url: string; //short-lived
+  status: 'unreviewed' | 'approved' | 'rejected';
+  reason: string | null; //why it was rejected
+  created_at: string;
+}
+
+//sends the logged in user's photo straight to the bucket through a url the api presigns, then adds it. XHR rather than
+//fetch, since only XHR reports how much of an upload is sent
+export async function uploadPhoto(file: File, progress: (fraction: number) => void): Promise<Photo> {
+  const { upload_id, url } = await request<{ upload_id: string; url: string }>('POST', '/profile/photos/uploads', { content_type: file.type, size: file.size });
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const failed = () => reject(new Error("I couldn't send your photo. Try again?"));
+    xhr.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
+    xhr.onload = () => (xhr.status < 300 ? resolve() : failed());
+    xhr.onerror = failed;
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', file.type);
+    xhr.send(file);
+  });
+  return request<Photo>('POST', '/profile/photos', { upload_id });
+}
+
+export const removePhoto = (id: string) => request<void>('DELETE', `/profile/photos/${encodeURIComponent(id)}`);
 
 //something noteworthy someone did, such as an award, a certification or a result they can point to, with the skills
 //and topics it demonstrates

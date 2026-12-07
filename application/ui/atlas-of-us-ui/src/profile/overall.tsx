@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CATEGORIES } from '../abilities/api';
 import { DOMAINS } from '../personality/api';
 import { LEVEL_NAMES } from '../skills/api';
 import { BLOOM_NAMES } from '../topics/api';
+import { replace } from '../router';
 import { AtlasError } from '../shared_components/atlas-error';
 import { BoardLayout, type BoardNode } from '../shared_components/board_layout';
 import { GraphBoard, type BoardLink, type LinkKind } from '../shared_components/graph_board';
@@ -10,11 +11,11 @@ import { blue, brownRed, comic, gunmetal, ivory } from '../shared_components/pal
 import { Thinking } from '../shared_components/thinking';
 import { WrittenReport } from '../shared_components/written_report';
 import { WriteUpPanel } from '../shared_components/write_up_panel';
-import { askForOverallSummary, getGraph, getOverallSummary, type GraphLink, type GraphNode, type OverallSummary, type Part, type PersonGraph, type Profile } from './api';
+import { askForOverallSummary, getGraph, getOverallSummary, type GraphLink, type GraphNode, type OverallSummary, type Part, type Photo, type PersonGraph, type Profile } from './api';
 import type { Tab } from './profile';
 
-// The Overall view of a profile: Atlas's summary of the whole person, a card for each part of them that opens its
-// tab, and the graph of everything they're linked to, whose nodes open the tab they're in.
+// The Overall view of a profile: their photos, Atlas's summary of the whole person, a card for each part of them that
+// opens its tab, and the graph of everything they're linked to, whose nodes open the tab they're in.
 
 const PARTS: { id: Part; label: string }[] = [
   { id: 'personality', label: 'Personality' },
@@ -37,6 +38,7 @@ export function OverallText({ summary }: { summary: OverallSummary }) {
 export function OverallSection({ profile, mine, onOpen }: { profile: Profile; mine: boolean; onOpen: (tab: Tab) => void }) {
   return (
     <section style={styles.section} role="tabpanel">
+      <PhotoStrip photos={profile.photos} mine={mine} />
       {mine ? (
         <WriteUpPanel
           get={getOverallSummary}
@@ -62,6 +64,113 @@ export function OverallSection({ profile, mine, onOpen }: { profile: Profile; mi
       <PartCards profile={profile} onOpen={onOpen} />
       <MapOfThem profile={profile} onOpen={onOpen} />
     </section>
+  );
+}
+
+//how the strip lays photos out: each whole, at one height (or smaller, when it's wider than the row), with a gap between
+const PHOTO_H = 260;
+const PHOTO_BORDER = 6;
+const PHOTO_GAP = 16;
+const ADVANCE_MS = 8000; //how often the strip moves on by a photo by itself
+
+//their photos, newest first, in one centered row as wide as the screen allows, each opening the Photos tab on itself.
+//Only whole photos show: when they don't all fit, the row starts at one photo and shows as many as fit from there, the
+//first coming round again after the last. The arrows (or a swipe) move it a photo at a time either way round, and
+//every few seconds it moves on by itself, pausing while the pointer is over it. The owner is nudged to add some when
+//they have none
+function PhotoStrip({ photos, mine }: { photos: Photo[]; mine: boolean }) {
+  const open = (id?: string) => replace(`${window.location.pathname}?tab=photos${id ? `&photo=${encodeURIComponent(id)}` : ''}`);
+  const row = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0); //the row's width
+  const [shapes, setShapes] = useState<Record<string, number>>({}); //each photo's width over its height, once it's known
+  const [first, setFirst] = useState(0); //the photo the row starts at
+  const [paused, setPaused] = useState(false);
+  const touchX = useRef<number>(undefined);
+
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const seen = new ResizeObserver(() => setRoom(el.clientWidth));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [photos.length]);
+  //every photo's size up front, so what fits doesn't shift as the row moves
+  useEffect(() => {
+    for (const p of photos) {
+      const img = new Image();
+      img.onload = () => setShapes((all) => ({ ...all, [p.id]: img.naturalWidth / img.naturalHeight }));
+      img.src = p.url;
+    }
+  }, [photos]);
+
+  //as many whole photos from the first one as fit in the row, wrapping round to the start, each with the size it's
+  //shown at. When they all fit, they show in order from the newest
+  const n = photos.length;
+  const [shown, at] = useMemo(() => {
+    const lay = (start: number) => {
+      const fit: { photo: Photo; w: number; h: number }[] = [];
+      let used = -PHOTO_GAP;
+      for (let i = 0; i < n; i++) {
+        const photo = photos[(start + i) % n];
+        const natural = PHOTO_H * (shapes[photo.id] ?? 0.75);
+        const scale = Math.min(1, (room - PHOTO_BORDER) / natural);
+        const w = natural * scale + PHOTO_BORDER;
+        if (fit.length && used + PHOTO_GAP + w > room) break;
+        fit.push({ photo, w: natural * scale, h: PHOTO_H * scale });
+        used += PHOTO_GAP + w;
+      }
+      return fit;
+    };
+    const all = lay(0);
+    return all.length === n ? ([all, 0] as const) : ([lay(first % n), first % n] as const);
+  }, [photos, shapes, room, first, n]);
+  const moves = shown.length < n; //some don't fit, so the row moves
+  const step = (way: number) => moves && setFirst((at + way + n) % n);
+
+  //moves on by a photo every few seconds. Starts over after any move
+  useEffect(() => {
+    if (paused || !moves) return;
+    const next = setTimeout(() => setFirst((at + 1) % n), ADVANCE_MS);
+    return () => clearTimeout(next);
+  }, [at, moves, paused, n]);
+
+  if (!photos.length) {
+    return mine ? (
+      <button className="comic-lift" style={styles.addPhotos} onClick={() => open()}>
+        Add some photos of yourself ▶
+      </button>
+    ) : null;
+  }
+  return (
+    <div
+      style={styles.stripWrap}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        const dx = e.changedTouches[0].clientX - (touchX.current ?? 0);
+        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+      }}
+    >
+      <div ref={row} style={styles.stripRow}>
+        {room > 0 &&
+          shown.map(({ photo, w, h }) => (
+            <button key={photo.id} className="comic-lift" style={styles.stripPhoto} aria-label={`Open photo ${photos.indexOf(photo) + 1}`} onClick={() => open(photo.id)}>
+              <img src={photo.url} alt="" style={{ ...styles.stripImg, width: w, height: h }} />
+            </button>
+          ))}
+      </div>
+      {moves && (
+        <button className="comic-lift" style={{ ...styles.stripArrow, left: 0 }} aria-label="Earlier photos" onClick={() => step(-1)}>
+          ◀
+        </button>
+      )}
+      {moves && (
+        <button className="comic-lift" style={{ ...styles.stripArrow, right: 0 }} aria-label="More photos" onClick={() => step(1)}>
+          ▶
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -314,6 +423,59 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 'var(--wobbly)',
     '--panel-fill': 'var(--pale-blue)',
   } as CSSProperties,
+  //wider than the profile's column, up to most of the screen, with a gutter on each side for the arrows
+  stripWrap: {
+    position: 'relative',
+    width: 'min(1600px, calc(100vw - 48px))',
+    marginLeft: 'calc(50% - min(800px, 50vw - 24px))',
+    padding: '4px 56px 10px',
+    boxSizing: 'border-box',
+  },
+  stripRow: {
+    height: PHOTO_H + PHOTO_BORDER,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: PHOTO_GAP,
+  },
+  stripPhoto: {
+    flex: 'none',
+    padding: 0,
+    background: ivory,
+    border: `3px solid ${gunmetal}`,
+    borderRadius: '14px 8px 12px 6px / 8px 12px 6px 14px',
+    boxShadow: `3px 4px 0 ${gunmetal}`,
+    overflow: 'hidden',
+    cursor: 'pointer',
+  },
+  stripImg: {
+    display: 'block',
+  },
+  stripArrow: {
+    position: 'absolute',
+    top: 'calc(50% - 22px)',
+    width: 44,
+    height: 44,
+    background: ivory,
+    color: gunmetal,
+    border: `3px solid ${gunmetal}`,
+    borderRadius: '50%',
+    boxShadow: `2px 3px 0 ${gunmetal}`,
+    fontSize: 16,
+    cursor: 'pointer',
+  },
+  addPhotos: {
+    alignSelf: 'flex-start',
+    padding: '6px 16px',
+    background: ivory,
+    color: brownRed,
+    border: `2px dashed ${gunmetal}`,
+    borderRadius: '14px 8px 12px 6px / 8px 12px 6px 14px',
+    fontFamily: comic,
+    fontSize: 20,
+    letterSpacing: 1,
+    cursor: 'pointer',
+  },
   cards: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',

@@ -1,5 +1,6 @@
 ### EVIDENCE BUCKET
-# Files people give as evidence for where they are with a topic, under evidence/<personId>/<evidenceId>.
+# Files people give as evidence for where they are with a topic, under evidence/<personId>/<evidenceId>, and photos
+# people upload of themselves, under photos/<personId>/<photoId> (apis/atlas-api/src/people/photos.rs).
 # The browser uploads and downloads them directly with short-lived urls the API presigns
 # (apis/atlas-api/src/topics/profile.rs), so the bucket stays private.
 locals {
@@ -55,7 +56,7 @@ resource "aws_iam_role_policy" "api_evidence" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
-      Resource = "${aws_s3_bucket.evidence.arn}/evidence/*"
+      Resource = ["${aws_s3_bucket.evidence.arn}/evidence/*", "${aws_s3_bucket.evidence.arn}/photos/*"]
     }]
   })
 }

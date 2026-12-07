@@ -16,14 +16,15 @@ import { AtlasError } from '../shared_components/atlas-error';
 import { getProfile, type Achievement, type Profile as ProfileData, type ConditionOrImpairment, type ProfileAbilities } from './api';
 import { Dots } from '../shared_components/thinking';
 import { OverallSection } from './overall';
+import { PhotosSection } from './photos';
 
 const gunmetal = 'var(--gunmetal-black)';
 const blue = 'var(--air-force-blue)';
 const comic = 'var(--font-comic)';
 
-//the Overall view, then one tab per part of the Atlas a profile shows, in the nav's order, then their achievements. The
-//open one is in the url as ?tab=, so a link can open on it
-export type Tab = 'overall' | 'personality' | 'abilities' | 'characteristics' | 'topics' | 'skills' | 'achievements';
+//the Overall view, then one tab per part of the Atlas a profile shows, in the nav's order, then their achievements, then
+//their photos. The open one is in the url as ?tab=, so a link can open on it
+export type Tab = 'overall' | 'personality' | 'abilities' | 'characteristics' | 'topics' | 'skills' | 'achievements' | 'photos';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overall', label: 'Overall' },
   { id: 'characteristics', label: 'Characteristics' },
@@ -32,6 +33,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'topics', label: 'Topics' },
   { id: 'skills', label: 'Skills' },
   { id: 'achievements', label: 'Achievements' },
+  { id: 'photos', label: 'Photos' },
 ];
 
 //everything we know about someone, at /u/{username}, one section per part of them. Anyone can see it once
@@ -41,7 +43,6 @@ export default function Profile({ username }: { username: string }) {
   const [profile, setProfile] = useState<ProfileData>();
   const [error, setError] = useState<string>();
   const asked = new URLSearchParams(useSearch()).get('tab');
-  const tab = TABS.find((t) => t.id === asked)?.id ?? 'overall';
   const setTab = (next: Tab) => replace(next === 'overall' ? window.location.pathname : `${window.location.pathname}?tab=${next}`);
 
   //waits for a stored login to be checked, so an owner viewing their private profile isn't turned away
@@ -51,6 +52,7 @@ export default function Profile({ username }: { username: string }) {
   }, [username, session.status]);
 
   const mine = session.status === 'authenticated' && session.person.username === profile?.username;
+  const tab = TABS.find((t) => t.id === asked)?.id ?? 'overall';
   const shared = mine ? session.person.public : false; //the session has the owner's latest toggle
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>(); //"Copied!"
@@ -154,6 +156,7 @@ export default function Profile({ username }: { username: string }) {
           {tab === 'topics' && <TopicsSection topics={profile.topics} firstName={profile.first_name} />}
           {tab === 'skills' && <SkillsSection skills={profile.skills} firstName={profile.first_name} />}
           {tab === 'achievements' && <AchievementsSection achievements={profile.achievements} firstName={profile.first_name} mine={mine} />}
+          {tab === 'photos' && <PhotosSection initial={profile.photos} firstName={profile.first_name} mine={mine} />}
         </>
       )}
 
