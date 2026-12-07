@@ -374,8 +374,9 @@ removed, by age group, once a group has at least 100 people, with smaller groups
 
 Each measurement has **norms**: the value at each of a list of percentiles, for a sex (male, female or all) and an age
 band. A person records the raw value, and their percentile is worked out when it's read, against the norm for
-their sex for norms and their age on the day they measured it. Someone who hasn't given a sex for norms is compared
-with everyone. `better` says which way is good: `higher` (grip strength), `lower` (resting heart rate) or `neither`
+their sex, their answer to the Sex characteristic in the Characteristics graph, and their age on the day they measured
+it. Someone who hasn't given their sex is compared with everyone. `better` says which way is good: `higher` (grip
+strength), `lower` (resting heart rate) or `neither`
 (height, where a percentile only says where someone sits).
 
 A measurement that shows an ability links to it: grip strength shows Static Strength, VO2 max shows Stamina, and the
@@ -435,7 +436,6 @@ CC BY 4.0, and HPO's terms stay as HPO wrote them, with HPO credited wherever th
 |---|---|---|
 | Ability | `id`, `name` (unique), `onetId`, `category`, `group`, `description`, `examples`, `anchorLevels`, `practice` | One of the 46 abilities. `category` is `Cognitive`, `Psychomotor`, `Physical` or `Sensory`, and `group` is O\*NET's group within it, such as "Fine Manipulative Abilities". `examples` are O\*NET's level anchors, from things that take a little of the ability to things that take a lot, and `anchorLevels` is where each sits on the level scale, over 7, in the same order. Cognitive abilities have a second label, `Cognitive`. `practice` is how much practice changes the ability: `a lot`, `some` or `little` |
 | AbilityTip | `id`, `kind`, `text` | How a person can work on an ability, written for the Atlas. `kind` is `practice`, for what to do, or for an ability practice barely changes how to correct, protect or make up for it; or `impairment`, for working on it around an impairment in what it needs |
-| Characteristic | `id`, `name` (unique), `order`, `question`, `choices` | A fact about a body that's one of a few choices rather than a number: sex, handedness, eye color, hair color or blood type. Sex also decides who a person's readings are compared with: people of that sex and their age, or everyone their age when they haven't said. `question` is what Atlas asks, `choices` what can be answered, and `order` the order they're asked in |
 | Measurement | `id`, `name` (unique), `unit`, `better`, `group`, `min`, `max`, `description`, `confidence`, `test`, `timer`, `atlasNorms`, `protocol`, `source` | One of the 55 measurements. `better` is `higher`, `lower` or `neither`, `group` is `Body`, `Vitals`, `Fitness`, `Senses`, `Reflexes`, `Attention` or `Reasoning`, and `min` and `max` are the lowest and highest readings that can be recorded. `confidence` is how much a reading says about the abilities it shows, 0 to 1. `test` is `home` for a self-test done at home, with its steps in `protocol`, or the test the app runs (`simple_reaction`, `choice_reaction`, `digit_span`, `trail_making`, `matrices`, `series`, `rotation`, `paper_folding`, `perspective`, `syllogisms`, `symbols`, `flanker`, `cards`, `broken_words`, `hidden_shapes`, `tapping`, `tracking`, `timing`, `steering`, `track_count`, `near_chart`, `colors`, `side_vision`, `designs`, `uses`, `problems`, or `eye_chart` for visual acuity), and missing on the others. `timer` is the seconds a home test of how many in a set time counts down. `atlasNorms` is true for a test compared with Atlas users. `source` is where its norms come from |
 | MeasurementNorm | `sex`, `ageFrom`, `ageTo`, `percentiles`, `values`, `fromAtlas`, `people` | The value at each percentile for a sex (`male`, `female` or `all`) and age band. `ageTo` is missing on the oldest band. `percentiles` and `values` are parallel lists, and the percentiles can differ between measurements. `fromAtlas` is true on a norm worked out from Atlas users, with how many `people` it's from; the norms seed keeps these |
 | BodyFunction | `id`, `code` (unique), `name`, `description`, `includes`, `excludes`, `group`, `subgroup`, `sourceUri` | One of the body functions. `group` is the group it's under, such as "Mental functions", and `subgroup` the group under that, where there is one. `code` and `sourceUri` are the ICF code and the WHO's permanent URI for it, which the seed matches on |
@@ -452,12 +452,11 @@ it's stale. When they last asked for one, and whether it failed, are on their ac
 
 | Relationship | From → To | Properties | Meaning |
 |---|---|---|---|
-| HAS_ABILITY | Person → Ability | `value`, `confidence`, `basis`, `updatedAt` | Where they sit among people on the ability, from 0 to 1 with 0.5 typical, and how sure we are of it, worked out from their readings and impairments whenever those change. `basis` names what it came from. No relationship means unmeasured, not average |
+| HAS_ABILITY | Person → Ability | `value`, `confidence`, `basis`, `updatedAt` | Where they sit among people on the ability, from 0 to 1 with 0.5 typical, and how sure we are of it, worked out from their readings, impairments and sex whenever those change. `basis` names what it came from. No relationship means unmeasured, not average |
 | HAS_TIP | Ability → AbilityTip | | A tip on working on the ability, one of each kind |
 | REQUIRES_ABILITY | DreyfusLevel → Ability | `level`, `strength`, `reason` | A skill level that takes the ability, `level` on the level scale over 7 (see the Skills graph) |
 | HAS_NORM | Measurement → MeasurementNorm | | A measurement's norms |
 | MEASURES | Measurement → Ability | | An ability the measurement shows |
-| HAS_CHARACTERISTIC | Person → Characteristic | `value`, `setAt` | Their answer, one of its `choices`. No relationship means they haven't said |
 | HAS_MEASUREMENT | Person → Measurement | `id`, `value`, `measuredOn`, `recordedAt`, `answers` | One reading, in the measurement's unit. A person has one per reading, and the latest `measuredOn` is their current value. `answers` is what they typed, on a reading of a test of typed answers |
 | SUBFUNCTION_OF | BodyFunction → BodyFunction | | A narrower function, a kind or part of a broader one (Short-term memory → Memory functions) |
 | SUBPART_OF | BodyPart → BodyPart | | A part of a larger whole (Left femur → Skeleton of left lower limb) |
@@ -511,6 +510,55 @@ it's stale. When they last asked for one, and whether it failed, are on their ac
 
 // Andrew is double-jointed
 (andrew)-[:HAS_CONDITION {diagnosed: false, managed: false}]->(:Condition {sourceId: "HP:0001382", source: "HPO", name: "Joint hypermobility"})
+```
+
+### Characteristics Graph
+Some facts about a person aren't a number to measure, a skill to learn or a trait to score: they're one of a few
+choices, and they rarely change. Which hand someone uses, the color of their eyes and their blood type are each simply
+one answer from a short list. The Characteristics graph holds these facts. The model is a handful of static
+Characteristic nodes, and a person's characteristics are their answers to them.
+
+There are five, asked in this order:
+
+| Characteristic | Choices |
+|---|---|
+| Sex | Female, Male |
+| Handedness | Right, Left, Both |
+| Eye Color | Brown, Hazel, Amber, Green, Blue, Gray |
+| Hair Color | Black, Dark brown, Light brown, Blonde, Red, Auburn |
+| Blood Type | O+, O-, A+, A-, B+, B-, AB+, AB- |
+
+A person answers each once, can change an answer, and can take it back. No answer means they haven't said. Their
+profile shows the ones they've answered, which others see only when they make it public.
+
+Two characteristics reach into the Abilities graph. A person's sex decides who their measurements are compared with:
+the norms for people of that sex and their age, or for everyone their age when they haven't said, so changing it works
+out their abilities again. Which hand they use names the hand in the steps of the tests done with one.
+
+#### Nodes
+
+| Label | Key properties | What it is |
+|---|---|---|
+| Characteristic | `id`, `name` (unique), `order`, `question`, `description`, `choices` | A fact about a person that's one of a few choices. `question` is what Atlas asks, `description` what the characteristic is and what the Atlas does with the answer, `choices` what can be answered, and `order` the order they're asked in |
+
+#### Relationships
+
+| Relationship | From → To | Properties | Meaning |
+|---|---|---|---|
+| HAS_CHARACTERISTIC | Person → Characteristic | `value`, `setAt` | Their answer, one of its `choices`. No relationship means they haven't said |
+
+#### Example
+```cypher
+(sex:Characteristic {name: "Sex", order: 0, choices: ["Female", "Male"]})
+(hand:Characteristic {name: "Handedness", order: 1, choices: ["Right", "Left", "Both"]})
+
+// Lulu is a left-handed woman, so her grip strength is compared with women her age, and the one-handed tests name her left hand
+(lulu)-[:HAS_CHARACTERISTIC {value: "Female", setAt: datetime("2026-11-02T18:04:00Z")}]->(sex)
+(lulu)-[:HAS_CHARACTERISTIC {value: "Left", setAt: datetime("2026-11-02T18:04:10Z")}]->(hand)
+
+// Andrew is a man with type O+ blood, and hasn't said which hand he uses, so the one-handed tests say "your stronger hand"
+(andrew)-[:HAS_CHARACTERISTIC {value: "Male"}]->(sex)
+(andrew)-[:HAS_CHARACTERISTIC {value: "O+"}]->(:Characteristic {name: "Blood Type"})
 ```
 
 ### Occupations Graph

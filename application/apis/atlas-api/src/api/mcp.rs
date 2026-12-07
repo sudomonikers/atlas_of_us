@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 
 use crate::{
     operations::{auth::{AuthUser, TOKEN_HEADER}, keys as api_keys},
-    abilities, occupations, people, personality, skills, social, topics,
+    abilities, characteristics, occupations, people, personality, skills, social, topics,
     state::AppState,
 };
 
@@ -211,11 +211,15 @@ impl Atlas {
     #[tool(description = "The person's abilities (physical, sensory, cognitive and more) with their levels, and what they've told the Atlas about their body: measurements, impairments and conditions.",
         annotations(read_only_hint = true, open_world_hint = false))]
     async fn get_abilities(&self, Extension(parts): Extension<Parts>) -> Answer {
-        let id = caller(&parts, "get_abilities")?;
-        answer(combine! {
-            "abilities" => abilities::profile::standing::abilities(self.state(), as_user(&id)),
-            "body" => abilities::profile::me::get_me(self.state(), as_user(&id)),
-        })
+        let user = as_user(&caller(&parts, "get_abilities")?);
+        answer(value(abilities::profile::standing::abilities(self.state(), user).await))
+    }
+
+    #[tool(description = "The person's characteristics, facts about them that are one of a few choices, such as their sex, which hand they use, their eye color and their blood type, with their answer to each.",
+        annotations(read_only_hint = true, open_world_hint = false))]
+    async fn get_characteristics(&self, Extension(parts): Extension<Parts>) -> Answer {
+        let user = as_user(&caller(&parts, "get_characteristics")?);
+        answer(value(characteristics::profile::get_characteristics(self.state(), user).await))
     }
 
     #[tool(description = "The person's written abilities summary, as it stands.",
@@ -323,8 +327,8 @@ impl ServerHandler for Atlas {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         info.server_info = Implementation::new("atlas-of-us", env!("CARGO_PKG_VERSION"));
-        info.instructions = Some("The Atlas of Us maps who a person is (their personality, skills, knowledge, abilities \
-            and social network) and who they could become. These tools read the Atlas of the person whose key this is, \
+        info.instructions = Some("The Atlas of Us maps who a person is (their personality, skills, knowledge, abilities, \
+            characteristics and social network) and who they could become. These tools read the Atlas of the person whose key this is, \
             and the Atlas's reference data on skills, topics and occupations. Everything is read-only.".to_string());
         info
     }

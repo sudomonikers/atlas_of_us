@@ -6,6 +6,10 @@ import type { Persona } from './persona.ts';
 export default {
   name: "Jules",
   account: { phone: "+15555550105", password: "qa-test-jules-2026", first_name: "Jules", last_name: "Fontaine", birthday: "2002-01-27", email: "qa.jules@example.com", username: "qa_jules" },
+  characteristics: {
+    Handedness: "Right",
+    'Eye Color': "Hazel",
+  },
   personality: {
     targets: {
       'Achievement-Striving': 0.10,
@@ -270,10 +274,6 @@ export default {
       'Visual Color Discrimination': 0.10,
       Visualization: 0.45,
       'Wrist-Finger Speed': 0.95,
-    },
-    characteristics: {
-      Handedness: "Right",
-      'Eye Color': "Hazel",
     },
     readings: {
       Height: 175,

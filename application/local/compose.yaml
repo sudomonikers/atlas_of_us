@@ -22,32 +22,6 @@ services:
       - "8000:8000" # dynamodb
       - "9000:9000" # evidence store
 
-  # restores atlas.backup, an Aura snapshot, as the atlas database before Neo4j starts, when the data volume hasn't loaded
-  # that file yet (by its size and time). A new atlas.backup loads on the next start after docker compose down. A backup
-  # restores into the same Neo4j release or a newer one, and neo4j:enterprise is the newest published release
-  neo4j-load:
-    image: neo4j:enterprise
-    environment:
-      NEO4J_ACCEPT_LICENSE_AGREEMENT: eval
-    volumes:
-      - neo4j-data:/data
-      - .:/local:ro
-    entrypoint:
-      - sh
-      - -c
-      - |
-        set -e
-        [ -f /local/atlas.backup ] || { echo "there's no atlas.backup to load"; exit 0; }
-        stamp="$$(stat -c '%s %Y' /local/atlas.backup)"
-        [ "$$(cat /data/atlas.backup.loaded 2>/dev/null)" = "$$stamp" ] && { echo "atlas.backup is loaded"; exit 0; }
-        # restore unpacks the backup beside it, so it works on a copy
-        mkdir -p /tmp/restore && cp /local/atlas.backup /tmp/restore/ && chmod -R a+rwX /tmp/restore
-        if /startup/docker-entrypoint.sh neo4j-admin database restore --from-path=/tmp/restore/atlas.backup --overwrite-destination=true atlas; then
-          echo "$$stamp" > /data/atlas.backup.loaded
-        else
-          echo "atlas.backup didn't restore, so Neo4j starts without it, and the next start tries again"
-        fi
-
   neo4j:
     image: neo4j:enterprise
     network_mode: service:net
@@ -59,9 +33,6 @@ services:
       NEO4J_server_memory_pagecache_size: 1G
     volumes:
       - neo4j-data:/data
-    depends_on:
-      neo4j-load:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "cypher-shell -u neo4j -p atlas-local 'RETURN 1' >/dev/null 2>&1"]
       interval: 3s

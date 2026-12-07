@@ -1,7 +1,6 @@
-// Checks every persona's abilities without playing anything: each characteristic, measurement, impairment and
-// condition it names is one the chapters ask about, each reading is one the ui takes and its test can be played to,
-// and it has a target for every ability what it enters places, and none for the rest. Run after any change to what the
-// chapters ask.
+// Checks every persona's abilities without playing anything: each measurement, impairment and condition it names is
+// one the chapters ask about, each reading is one the ui takes and its test can be played to, and it has a target for
+// every ability what it enters places, and none for the rest. Run after any change to what the chapters ask.
 import { expect, test } from '@playwright/test';
 import { call, login } from '../harness.ts';
 import { personas } from '../personas/index.ts';
@@ -17,7 +16,6 @@ interface Measurement {
 }
 interface Known {
   measurements: Measurement[];
-  characteristics: { name: string; choices: string[] }[];
   functions: string[];
   parts: string[];
   conditions: string[];
@@ -55,12 +53,6 @@ function problems(p: Abilities, known: Known) {
   const found: string[] = [];
   const asked = known.measurements.filter((m) => BASICS.includes(m.name) || (m.abilities.length && !UNASKED.includes(m.name)));
 
-  for (const [name, choice] of Object.entries(p.characteristics)) {
-    const c = known.characteristics.find((x) => x.name === name);
-    if (!c) found.push(`no characteristic ${name}`);
-    else if (!c.choices.includes(choice)) found.push(`${name} has no choice ${choice}`);
-  }
-
   for (const [name, reading] of Object.entries(p.readings)) {
     const m = asked.find((x) => x.name === name);
     if (!m) {
@@ -96,9 +88,8 @@ function problems(p: Abilities, known: Known) {
 
 //what the api has, read as a persona
 async function knownTo(token: string): Promise<Known> {
-  const [{ measurements }, { characteristics }, { functions }, anatomy, { conditions }] = await Promise.all([
+  const [{ measurements }, { functions }, anatomy, { conditions }] = await Promise.all([
     call<{ measurements: Measurement[] }>('GET', '/instrument/measurements', undefined, token),
-    call<{ characteristics: Known['characteristics'] }>('GET', '/profile/abilities/me', undefined, token),
     call<{ functions: { name: string }[] }>('GET', '/profile/abilities/impairments', undefined, token),
     call<{ name: string }[]>('GET', '/atlas/abilities/anatomy', undefined, token),
     call<{ conditions: { name: string }[] }>('GET', '/atlas/abilities/conditions', undefined, token),
@@ -106,7 +97,6 @@ async function knownTo(token: string): Promise<Known> {
   const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return {
     measurements,
-    characteristics,
     functions: functions.map((f) => f.name),
     parts: anatomy.map((p) => capitalized(p.name)),
     conditions: conditions.map((c) => c.name),

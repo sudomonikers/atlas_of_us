@@ -21,11 +21,12 @@ const gunmetal = 'var(--gunmetal-black)';
 const blue = 'var(--air-force-blue)';
 const comic = 'var(--font-comic)';
 
-//the Overall view, then one tab per part of the Atlas a profile shows. The open one is in the url as ?tab=, so a link
-//can open on it
-type Tab = 'overall' | 'personality' | 'abilities' | 'topics' | 'skills' | 'achievements';
+//the Overall view, then one tab per part of the Atlas a profile shows, in the nav's order, then their achievements. The
+//open one is in the url as ?tab=, so a link can open on it
+export type Tab = 'overall' | 'personality' | 'abilities' | 'characteristics' | 'topics' | 'skills' | 'achievements';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overall', label: 'Overall' },
+  { id: 'characteristics', label: 'Characteristics' },
   { id: 'personality', label: 'Personality' },
   { id: 'abilities', label: 'Abilities' },
   { id: 'topics', label: 'Topics' },
@@ -149,6 +150,7 @@ export default function Profile({ username }: { username: string }) {
           {tab === 'overall' && <OverallSection profile={profile} mine={mine} onOpen={setTab} />}
           {tab === 'personality' && <PersonalitySection personality={profile.personality} firstName={profile.first_name} />}
           {tab === 'abilities' && <AbilitiesSection abilities={profile.abilities} firstName={profile.first_name} mine={mine} />}
+          {tab === 'characteristics' && <CharacteristicsSection characteristics={profile.characteristics} firstName={profile.first_name} mine={mine} />}
           {tab === 'topics' && <TopicsSection topics={profile.topics} firstName={profile.first_name} />}
           {tab === 'skills' && <SkillsSection skills={profile.skills} firstName={profile.first_name} />}
           {tab === 'achievements' && <AchievementsSection achievements={profile.achievements} firstName={profile.first_name} mine={mine} />}
@@ -287,6 +289,42 @@ function AbilitiesSection({ abilities, firstName, mine }: { abilities: ProfileAb
         </div>
       )}
       {mine && (placed.length > 0 || abilities.conditions_and_impairments.length > 0) && <p style={styles.more}>{go('/abilities?view=results', 'See everything on Your results')}</p>}
+    </section>
+  );
+}
+
+//the characteristics they've answered, each with their answer. The owner is pointed to Characteristics for the rest
+function CharacteristicsSection({ characteristics, firstName, mine }: { characteristics: ProfileData['characteristics']; firstName: string; mine: boolean }) {
+  return (
+    <section style={styles.section} className="comic-panel" role="tabpanel">
+      {!characteristics.length ? (
+        mine ? (
+          <p>
+            You haven't answered any characteristics yet, like which hand you use or your blood type.{' '}
+            <a style={styles.go} href="/characteristics" onClick={follow('/characteristics')}>
+              Go to Characteristics ▶
+            </a>
+          </p>
+        ) : (
+          <p>{firstName} hasn't answered any characteristics yet.</p>
+        )
+      ) : (
+        <ul style={styles.traits}>
+          {characteristics.map((c) => (
+            <li key={c.name} style={styles.trait}>
+              <span style={styles.traitName}>{c.name}</span>
+              <span style={styles.answer}>{c.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mine && characteristics.length > 0 && (
+        <p style={styles.more}>
+          <a style={styles.go} href="/characteristics" onClick={follow('/characteristics')}>
+            Change them in Characteristics ▶
+          </a>
+        </p>
+      )}
     </section>
   );
 }
@@ -652,6 +690,13 @@ const styles: Record<string, CSSProperties> = {
   affects: {
     fontSize: 17,
     lineHeight: 1.4,
+  },
+  //a characteristic's answer, beside its name
+  answer: {
+    fontFamily: comic,
+    fontSize: 22,
+    letterSpacing: 0.5,
+    color: blue,
   },
   value: {
     width: 40,

@@ -57,7 +57,8 @@ Each tool reads what a page of the app reads, and is marked read-only so agents 
 |---|---|
 | Account | Who they are and their settings |
 | Personality | Their trait scores, how far through the scenarios they are, and their personality report |
-| Abilities | Their abilities, their body and measurements, and their abilities summary |
+| Abilities | Their abilities and their abilities summary |
+| Characteristics | Their characteristics, such as their sex and which hand they use |
 | Skills | What they've achieved, their goals, practice, timeline, suggestions and next steps |
 | Topics | Their engagement with topics |
 | Overall | Their overall summary |

@@ -13,6 +13,7 @@ export interface Profile {
   overall: OverallSummary | null; //Atlas's summary of the whole person, once they've asked for it
   personality: PersonPersonality;
   abilities: ProfileAbilities;
+  characteristics: { name: string; value: string }[]; //the characteristics they've answered, in the order they're asked
   topics: EngagedTopic[]; //the topics they've placed themselves on, deepest first
   skills: AchievedSkill[]; //the skills they've placed themselves on, highest level first
   achievements: Achievement[]; //the noteworthy things they did, the most recent first

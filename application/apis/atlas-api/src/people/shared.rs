@@ -7,7 +7,7 @@ use atlas_shared::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    abilities, achievements, operations::auth::AuthUser, personality, skills, state::AppState, topics,
+    abilities, achievements, characteristics, operations::auth::AuthUser, personality, skills, state::AppState, topics,
 };
 
 use super::{graph, internal, overall};
@@ -48,6 +48,7 @@ pub struct Profile {
     overall: Option<serde_json::Value>, //the overall summary of them, once it's been written
     personality: personality::PersonPersonality,
     abilities: ProfileAbilities,
+    characteristics: Vec<characteristics::PersonCharacteristic>, //the characteristics they've answered, in the order they're asked
     topics: Vec<topics::PersonTopic>, //the topics they've placed themselves on, deepest first
     skills: Vec<skills::PersonSkill>, //the skills they've placed themselves on, deepest first
     achievements: Vec<achievements::PersonAchievement>, //the noteworthy things they did, the most recent first
@@ -80,6 +81,7 @@ pub async fn get_profile(
             placed: abilities::person_abilities(&state.graph, &person.id).await?,
             conditions_and_impairments: abilities::person_conditions_and_impairments(&state.graph, &person.id).await?,
         },
+        characteristics: characteristics::person_characteristics(&state.graph, &person.id).await?,
         topics: topics::person_topics(&state.graph, &person.id).await?,
         skills: skills::person_skills(&state.graph, &person.id).await?,
         achievements: achievements::person_achievements(&state.graph, &person.id).await?,

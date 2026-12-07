@@ -1,5 +1,5 @@
 //the written summary of everything a person has added to Abilities, at the top of Your results and on their
-//profile. Asking for it gathers what it's written from here (their characteristics, latest readings with where each
+//profile. Asking for it gathers what it's written from here (their characteristics from the Characteristics graph, latest readings with where each
 //sits, abilities, conditions and impairments) and hands that to atlas-jobs' abilities_summary job, which has Sonnet write
 //it and keeps it with what it was written from. Each write costs a credit (see credits/), given back if it fails. Whatever has changed since then makes it stale, so the person can ask
 //for it again. See "Summary" in documentation/architecture/abilities.md

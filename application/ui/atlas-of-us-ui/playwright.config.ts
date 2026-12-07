@@ -9,6 +9,7 @@ import { personas } from './testing/personas/index.ts';
 //   npm run test:abilities               every persona plays every Abilities chapter and test
 //   npm run test:abilities -- -g ruth    only these personas, by file name
 //   npm run test:abilities:check         checks every persona's Abilities answers and targets, without playing
+//   npm run test:characteristics         every persona answers its characteristics on the Characteristics page
 //   npm run test:occupations             every persona opens the jobs it's interested in on the business site, after
 //                                        test:abilities has entered its impairments and conditions
 export default defineConfig({
@@ -47,6 +48,7 @@ export default defineConfig({
       use: { channel: 'chromium', deviceScaleFactor: 2, actionTimeout: 60_000 },
     },
     { name: 'abilities-check', testMatch: 'abilities/check.test.ts' },
+    { name: 'characteristics', testMatch: 'characteristics/characteristics.test.ts', timeout: 5 * 60_000 },
     { name: 'occupations', testMatch: 'occupations/occupations.test.ts', timeout: 5 * 60_000 },
   ],
 });

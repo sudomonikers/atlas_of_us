@@ -21,8 +21,8 @@ use norms::Norm;
 
 pub(super) use community::renorm;
 
-//the sex a person (p) is compared with, male or female, from their answer to the Sex characteristic. null, with no
-//answer, compares them with everyone
+//the sex a person (p) is compared with, male or female, from their answer to the Sex characteristic in the
+//Characteristics graph. null, with no answer, compares them with everyone
 pub const SEX: &str = r#"toLower(COLLECT { MATCH (p)-[s:HAS_CHARACTERISTIC]->(:Characteristic {name: "Sex"}) RETURN s.value }[0])"#;
 
 pub fn router() -> Router<AppState> {

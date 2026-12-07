@@ -3,7 +3,7 @@
 ///api/profile for one person, and /api/instrument for how people are measured. Running the Atlas is operations
 use axum::{Router, routing::put};
 
-use crate::{abilities, evidence, occupations, operations::auth::set_public, people, personality, resume, skills, social, state::AppState, topics};
+use crate::{abilities, characteristics, evidence, occupations, operations::auth::set_public, people, personality, resume, skills, social, state::AppState, topics};
 
 //the model of what any person can be
 pub fn atlas() -> Router<AppState> {
@@ -21,6 +21,7 @@ pub fn profile() -> Router<AppState> {
         .nest("/skills", skills::profile::router())
         .nest("/topics", topics::profile::router())
         .nest("/abilities", abilities::profile::router())
+        .nest("/characteristics", characteristics::profile::router())
         .nest("/personality", personality::profile::router())
         .nest("/occupations", occupations::profile::router())
         .nest("/social", social::router())

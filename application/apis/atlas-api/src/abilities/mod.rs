@@ -1,6 +1,7 @@
 //Abilities Graph: abilities, measurements with their norms, body functions, the anatomy, and conditions. The model is in
 //atlas/, the measurements and how a reading compares with its norms in measurements/, and where a person stands on
-//each ability, worked out from their readings, with their impairments, conditions and summary, in profile/. See
+//each ability, worked out from their readings, with their impairments, conditions and summary, in profile/. Who a
+//reading is compared with comes from the person's sex, in the Characteristics graph. See
 //documentation/architecture/abilities.md
 pub mod atlas;
 pub mod measurements;

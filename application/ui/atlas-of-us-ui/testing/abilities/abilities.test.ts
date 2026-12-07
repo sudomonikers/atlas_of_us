@@ -1,9 +1,9 @@
 // The Abilities tests. Every persona with `abilities` has its body, its readings and its conditions and impairments, and plays as
 // its own test, all at once. Each one logs in through the ui's login form, skips the story that opens Abilities,
-// and plays every chapter in the real ui the way a player would: picking its characteristics, typing in its
-// measurements, playing every test the app runs to its own score, and
-// adding its impairments and conditions. Everything it entered before is cleared first, so every run starts from
-// nothing, like a new player.
+// and plays every chapter in the real ui the way a player would: typing in its measurements, playing every test the
+// app runs to its own score, and adding its impairments and conditions. Everything it entered before is cleared first,
+// so every run starts from nothing, like a new player. Its characteristics are set through the api first, since its sex
+// decides who its readings are compared with; ../characteristics plays the page they're answered on.
 // A test passes when its persona plays through and every test it played saved the reading it played to. Where it
 // stands on each ability is attached to it, and ./reporter.ts compares them with the targets and the previous run.
 import { test } from '@playwright/test';
@@ -26,23 +26,23 @@ interface Measurement {
 interface Characteristic {
   id: string;
   name: string;
-  choices: string[];
 }
 
 //takes back everything the persona entered in Abilities, and has the story open it again. The ui has no button
-//for either
-async function reset(token: string) {
+//for either. Then gives the persona's characteristics, and takes back any it doesn't have
+async function reset(token: string, said: Record<string, string>) {
   await call('DELETE', '/profile/abilities/me', undefined, token);
   await call('PATCH', '/operations/settings', { abilities_intro_seen: false }, token);
+  const { characteristics } = await call<{ characteristics: Characteristic[] }>('GET', '/profile/characteristics', undefined, token);
+  await call('PUT', '/profile/characteristics', { characteristics: Object.fromEntries(characteristics.map((c) => [c.id, said[c.name] ?? null])) }, token);
 }
 
 async function catalog(token: string): Promise<Catalog> {
-  const [{ measurements }, { characteristics }, { conditions }] = await Promise.all([
+  const [{ measurements }, { conditions }] = await Promise.all([
     call<{ measurements: Measurement[] }>('GET', '/instrument/measurements', undefined, token),
-    call<{ characteristics: Characteristic[] }>('GET', '/profile/abilities/me', undefined, token),
     call<{ conditions: Catalog['conditions'] }>('GET', '/atlas/abilities/conditions', undefined, token),
   ]);
-  return { measurements, characteristics, conditions };
+  return { measurements, conditions };
 }
 
 for (const [file, persona] of Object.entries(personas)) {
@@ -51,7 +51,7 @@ for (const [file, persona] of Object.entries(personas)) {
 
   test(file, async ({ page }, testInfo) => {
     const token = await login(persona); //makes sure the account exists. The browser logs in through the form
-    await reset(token);
+    await reset(token, persona.characteristics ?? {});
     const known = await catalog(token);
     await page.clock.install();
 

@@ -34,7 +34,6 @@ export interface Condition {
 //the persona's body and what it can do, as it enters them in the Abilities chapters. Anything left out is skipped
 export interface Abilities {
   targets: Record<string, number>; //ability name to where what the persona enters places it, 0 to 1
-  characteristics: Record<string, string>; //characteristic name to its choice, such as Sex: 'Female'
   //measurement name to its reading in the measurement's unit. A measurement typed in takes it as it is, and a test the
   //app runs is played to score it. Sit and Reach is cm past the toes, and negative for short of them
   readings: Record<string, number>;
@@ -60,6 +59,9 @@ export interface Occupations {
 export interface Persona {
   name: string;
   account: Account;
+  //characteristic name to its choice, such as Sex: 'Female', as the persona answers them on the Characteristics page.
+  //Abilities compares its readings with people of its sex, so its characteristics are set before it plays Abilities
+  characteristics?: Record<string, string>;
   personality?: {
     targets: Record<string, number>; //trait name to the score its answers show, 0 to 1
     answers: Record<string, Record<string, Answer>>; //scene id to prompt id to answer

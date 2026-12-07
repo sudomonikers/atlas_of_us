@@ -98,6 +98,7 @@ subgraph personality/personality.md
 subgraph topics/topics.md
 subgraph skills/skills.md
 subgraph abilities/abilities.md
+subgraph characteristics/characteristics.md
 subgraph occupations/occupations.md
 subgraph achievements/achievements.md
 

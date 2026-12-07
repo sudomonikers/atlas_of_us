@@ -52,7 +52,4 @@ writes them to `atlas-export/` (`atlas_data.py`). It takes about 50 minutes, mos
 the nodes' embeddings coming from Aura. The next `up` replaces everything in Neo4j and DynamoDB Local with the export, in a few minutes,
 once for each export.
 
-`atlas.backup`, a snapshot exported from the Aura console, restores as the `atlas` database on the first start, when
-Neo4j's published release is the same as Aura's or newer.
-
-Git ignores `atlas-export/` and `atlas.backup`.
+Git ignores `atlas-export/`.

@@ -12,12 +12,14 @@ const LINKS = [
   ['Blog', '/blog'],
 ];
 
-//every part of a person the Atlas maps. Only those with a path are live
+//every part of a person the Atlas maps, in the order to fill them in: each one after the parts it builds on. Only
+//those with a path are live
 const ATLAS = [
+  ['Characteristics', '/characteristics'],
   ['Personality', '/personality'],
+  ['Abilities', '/abilities'],
   ['Knowledge', '/topics'],
   ['Skills', '/skills'],
-  ['Abilities', '/abilities'],
   ['Your people', '/people'],
   ['Your stuff'],
   ['Your world'],

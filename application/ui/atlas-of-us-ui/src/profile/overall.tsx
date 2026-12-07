@@ -11,6 +11,7 @@ import { Thinking } from '../shared_components/thinking';
 import { WrittenReport } from '../shared_components/written_report';
 import { WriteUpPanel } from '../shared_components/write_up_panel';
 import { askForOverallSummary, getGraph, getOverallSummary, type GraphLink, type GraphNode, type OverallSummary, type Part, type PersonGraph, type Profile } from './api';
+import type { Tab } from './profile';
 
 // The Overall view of a profile: Atlas's summary of the whole person, a card for each part of them that opens its
 // tab, and the graph of everything they're linked to, whose nodes open the tab they're in.
@@ -33,7 +34,7 @@ export function OverallText({ summary }: { summary: OverallSummary }) {
   return <WrittenReport headline={summary.headline} overview={summary.overview} sections={sections} lists={lists} />;
 }
 
-export function OverallSection({ profile, mine, onOpen }: { profile: Profile; mine: boolean; onOpen: (part: Part) => void }) {
+export function OverallSection({ profile, mine, onOpen }: { profile: Profile; mine: boolean; onOpen: (tab: Tab) => void }) {
   return (
     <section style={styles.section} role="tabpanel">
       {mine ? (
@@ -64,12 +65,21 @@ export function OverallSection({ profile, mine, onOpen }: { profile: Profile; mi
   );
 }
 
+//the parts with a card, in the nav's order: their characteristics, then the parts the summary is written about
+type Card = Part | 'characteristics';
+const CARDS: { id: Card; label: string }[] = [{ id: 'characteristics', label: 'Characteristics' }, ...PARTS];
+
 //one card for each part of them, with the gist of what's there, that opens its tab
-function PartCards({ profile, onOpen }: { profile: Profile; onOpen: (part: Part) => void }) {
-  const { personality, abilities, topics, skills } = profile;
+function PartCards({ profile, onOpen }: { profile: Profile; onOpen: (tab: Tab) => void }) {
+  const { personality, abilities, characteristics, topics, skills } = profile;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const highest = <T,>(items: T[], score: (t: T) => number) => [...items].sort((a, b) => score(b) - score(a));
-  const cards: { id: Part; count: string; gist: string }[] = [
+  const cards: { id: Card; count: string; gist: string }[] = [
+    {
+      id: 'characteristics',
+      count: count(characteristics.length, 'characteristic', 'characteristics'),
+      gist: characteristics.length ? characteristics.slice(0, 3).map((c) => `${c.name}: ${c.value}`).join(', ') : 'None answered yet.',
+    },
     {
       id: 'personality',
       count: count(personality.traits.length, 'trait measured', 'traits measured'),
@@ -101,7 +111,7 @@ function PartCards({ profile, onOpen }: { profile: Profile; onOpen: (part: Part)
     <div style={styles.cards}>
       {cards.map((c) => (
         <button key={c.id} className="comic-lift" style={styles.card} onClick={() => onOpen(c.id)}>
-          <span style={styles.cardTitle}>{PARTS.find((p) => p.id === c.id)!.label}</span>
+          <span style={styles.cardTitle}>{CARDS.find((p) => p.id === c.id)!.label}</span>
           <span style={styles.cardCount}>{c.count}</span>
           <span style={styles.cardGist}>{c.gist}</span>
           <span style={styles.cardGo}>Open ▶</span>

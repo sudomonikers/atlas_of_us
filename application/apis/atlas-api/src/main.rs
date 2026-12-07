@@ -3,6 +3,7 @@
 //the domains, each a sub-graph of the Atlas with its own rules
 mod abilities;
 mod achievements;
+mod characteristics;
 mod occupations;
 mod personality;
 mod skills;

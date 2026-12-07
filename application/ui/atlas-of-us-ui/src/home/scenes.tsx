@@ -66,8 +66,27 @@ const Heart = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => (
   />
 );
 
-//every part of a person we map, with Atlas acting it out
+//every part of a person we map, with Atlas acting it out, in the order to fill them in: each one after the parts it
+//builds on (abilities compare people of the same sex, and skills are weighed against abilities and personality)
 const LAYERS: { name: string; note: string; scene: ReactNode }[] = [
+  {
+    name: 'Your characteristics',
+    note: "Some things about you are simply one of a few choices: which hand you use, the color of your eyes, your blood type. They rarely change, and some of them help the rest of the Atlas fit you, like comparing your abilities with people of your sex and age.",
+    scene: (
+      <Atlas
+        back={
+          <>
+            {HIP}
+            <g className="scene-wave" style={RIGHT}>
+              <Limb d="M72 68 C84 58 86 46 84 36" />
+              <Hand x={84} y={34} />
+            </g>
+          </>
+        }
+        front={<IdCard />}
+      />
+    ),
+  },
   {
     name: 'Personality',
     note: "How you tick. We map you across the full spectrum of human personality (based on the last ~100 years of Psychology) by dropping you into situations and asking you what you would do in each situation and WHY.",
@@ -92,6 +111,28 @@ const LAYERS: { name: string; note: string; scene: ReactNode }[] = [
             </g>
           </>
         }
+      />
+    ),
+  },
+  {
+    name: 'Your body',
+    note: 'Each person has a set of innate abilities that gates what they can and cannot do, and indicates performing better or wose in different situations. We measure almost all of them to give you a clear picture of what you would be good at.',
+    scene: (
+      <Atlas
+        back={
+          <g className="scene-lift">
+            <Limb d="M28 68 C16 56 20 42 26 34" />
+            <Limb d="M72 68 C84 56 80 42 74 34" />
+            <path d="M-4 32 H104" fill="none" strokeWidth={4} />
+            <rect x="0" y="20" width="8" height="24" rx="2" style={{ fill: brownRed }} />
+            <rect x="-7" y="24" width="6" height="16" rx="2" style={{ fill: brownRed }} />
+            <rect x="92" y="20" width="8" height="24" rx="2" style={{ fill: brownRed }} />
+            <rect x="101" y="24" width="6" height="16" rx="2" style={{ fill: brownRed }} />
+            <Hand x={26} y={32} />
+            <Hand x={74} y={32} />
+          </g>
+        }
+        front={<path className="scene-sweat" d="M64 47 C61.5 51 62 53 64 53 C66 53 66.5 51 64 47 Z" style={{ fill: paleBlue }} strokeWidth="1.5" />}
       />
     ),
   },
@@ -141,29 +182,32 @@ const LAYERS: { name: string; note: string; scene: ReactNode }[] = [
       />
     ),
   },
-  {
-    name: 'Your body',
-    note: 'Each person has a set of innate abilities that gates what they can and cannot do, and indicates performing better or wose in different situations. We measure almost all of them to give you a clear picture of what you would be good at.',
-    scene: (
-      <Atlas
-        back={
-          <g className="scene-lift">
-            <Limb d="M28 68 C16 56 20 42 26 34" />
-            <Limb d="M72 68 C84 56 80 42 74 34" />
-            <path d="M-4 32 H104" fill="none" strokeWidth={4} />
-            <rect x="0" y="20" width="8" height="24" rx="2" style={{ fill: brownRed }} />
-            <rect x="-7" y="24" width="6" height="16" rx="2" style={{ fill: brownRed }} />
-            <rect x="92" y="20" width="8" height="24" rx="2" style={{ fill: brownRed }} />
-            <rect x="101" y="24" width="6" height="16" rx="2" style={{ fill: brownRed }} />
-            <Hand x={26} y={32} />
-            <Hand x={74} y={32} />
-          </g>
-        }
-        front={<path className="scene-sweat" d="M64 47 C61.5 51 62 53 64 53 C66 53 66.5 51 64 47 Z" style={{ fill: paleBlue }} strokeWidth="1.5" />}
-      />
-    ),
-  }
 ];
+
+//a little card of someone's characteristics, an eye at the top and a box ticked on each line in turn
+function IdCard() {
+  return (
+    <g transform="rotate(-6 -11 58)">
+      <rect x="-32" y="30" width="42" height="56" rx="4" style={{ fill: '#fff' }} />
+      <ellipse cx="-11" cy="42" rx="9" ry="5" style={{ fill: ivory }} strokeWidth={2} />
+      <circle cx="-11" cy="42" r="3.5" style={{ fill: blue }} strokeWidth={1.5} />
+      {[56, 66, 76].map((y, n) => (
+        <g key={y}>
+          <rect x="-27" y={y - 4} width="7" height="7" rx="1" style={{ fill: ivory }} strokeWidth={1.5} />
+          <path d={`M-16 ${y} H4`} fill="none" strokeWidth={1.5} opacity={0.5} />
+          <path
+            className="scene-paint"
+            d={`M-26 ${y - 1} L-24 ${y + 2} L-19 ${y - 5}`}
+            pathLength={100}
+            fill="none"
+            style={{ stroke: brownRed, animationDelay: `${n * 0.5}s` }}
+            strokeWidth={2.5}
+          />
+        </g>
+      ))}
+    </g>
+  );
+}
 
 //Atlas acting out each part of a person we map, one at a time. Moves on every few seconds, or click through
 export function Scenes() {

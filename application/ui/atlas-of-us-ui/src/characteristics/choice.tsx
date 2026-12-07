@@ -1,17 +1,17 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { getMeasurements, setMe, type Ability, type Characteristic, type Me, type Measurements } from './api';
+import { SEX, setCharacteristics, type Characteristic } from './api';
 import { AtlasError } from '../shared_components/atlas-error';
 import { Dots } from '../shared_components/thinking';
 import { brownRed, comic, gunmetal, ivory } from '../shared_components/palette';
 import { failure } from '../shared_components/use_save';
 
-//a few choices to pick one of, for one of the user's own abilities. The pick shows as soon as it's made,
-//while it's saved
-function Choose<T>({ choices, current, label, save, children }: {
+//a few choices to pick one of. The pick shows as soon as it's made, while it's saved
+function Choose<T>({ choices, current, label, save, unsaid, children }: {
   choices: { value: T; label: string }[];
   current: T;
   label: string; //what the group of choices is, for screen readers
   save: (value: T) => Promise<unknown>;
+  unsaid?: T; //what taking the answer back saves, for choices that have no choice of their own for it
   children?: ReactNode; //a note under the choices
 }) {
   const [saving, setSaving] = useState<{ value: T }>(); //the choice being saved, when one is
@@ -42,6 +42,11 @@ function Choose<T>({ choices, current, label, save, children }: {
           </button>
         ))}
       </div>
+      {unsaid !== undefined && shown !== unsaid && !saving && (
+        <button className="comic-lift" style={styles.unsay} onClick={() => pick(unsaid)}>
+          Take my answer back
+        </button>
+      )}
       {saving && (
         <p style={styles.how} aria-live="polite">
           Saving
@@ -55,31 +60,27 @@ function Choose<T>({ choices, current, label, save, children }: {
 }
 
 //one of the user's characteristics, such as their sex, which hand they use or their blood type, picked from its
-//choices. Their sex decides who their readings are compared with, so it can be left unsaid to be compared with
-//everyone, and a change gives back their abilities, worked out again, and the measurements are loaded again
-export function CharacteristicChoice({ characteristic, onMe, onMeasurements }: {
+//choices. Their sex decides who their readings in Abilities are compared with, so it can be left unsaid to be compared
+//with everyone. Saving gives back every characteristic, as they now stand
+export function CharacteristicChoice({ characteristic, onSaved }: {
   characteristic: Characteristic;
-  onMe: (me: Me) => void;
-  onMeasurements: (data: Measurements, abilities: Ability[]) => void;
+  onSaved: (characteristics: Characteristic[]) => void;
 }) {
   const { id, name, choices, value } = characteristic;
-  const sex = name === 'Sex';
-  const save = (picked: string | null) =>
-    setMe({ characteristics: { [id]: picked } }).then(({ me, abilities }) => {
-      onMe(me);
-      return abilities && getMeasurements().then((data) => onMeasurements(data, abilities));
-    });
+  const sex = name === SEX;
+  const save = (picked: string | null) => setCharacteristics({ [id]: picked }).then(({ characteristics }) => onSaved(characteristics));
   return (
     <Choose
       label={name}
       current={value}
       choices={[...choices.map((c) => ({ value: c as string | null, label: c })), ...(sex ? [{ value: null, label: 'Compare me with everyone' }] : [])]}
       save={save}
+      unsaid={sex ? undefined : null}
     >
       {sex && (
         <p style={styles.how}>
-          This decides who you're compared with. Most comparisons come from NHANES, the US national health survey run by the
-          CDC, so they describe people in the United States.
+          This decides who your readings in Abilities are compared with. Most comparisons come from NHANES, the US national
+          health survey run by the CDC, so they describe people in the United States.
         </p>
       )}
     </Choose>
@@ -106,6 +107,16 @@ const styles: Record<string, CSSProperties> = {
   picked: {
     background: brownRed,
     color: ivory,
+  },
+  unsay: {
+    alignSelf: 'flex-start',
+    padding: 0,
+    background: 'none',
+    border: 'none',
+    color: gunmetal,
+    fontSize: 14,
+    textDecoration: 'underline',
+    cursor: 'pointer',
   },
   how: {
     margin: 0,
